@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <!-- theme-bootstrap -->
+  <meta name="description" content="追蹤每週 Cisco PSIRT 安全公告、Impact 與受影響產品。">
+  <title>Cisco PSIRT 安全公告追蹤</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./reports.css">
+  <script type="module" src="./dashboard.js"></script>
+</head>
+<body>
+  <a class="skip" href="#title">跳到統計</a>
+  <header class="top">
+    <div class="top-inner">
+      <img class="identity" src="./ntt-data-logo.svg" alt="NTT DATA" width="147" height="30">
+      <div class="top-actions">
+        <a class="top-link" href="https://sec.cloudapps.cisco.com/security/center/publicationListing.x" target="_blank" rel="noopener noreferrer">Cisco 公告中心<span class="sr">（新分頁）</span></a>
+        <label class="appearance">
+          <span>外觀</span>
+          <span class="select-wrap">
+            <select id="appearance">
+              <option value="system">跟隨系統</option>
+              <option value="light">淺色</option>
+              <option value="dark">深色</option>
+            </select>
+          </span>
+        </label>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="intro" aria-labelledby="title">
+      <div class="shell intro-inner">
+        <div>
+          <h1 id="title" tabindex="-1">安全公告週報</h1>
+          <p class="lead">依影響等級與產品平台查閱 Cisco PSIRT 公告。</p>
+        </div>
+        <div class="refresh-action" id="refresh-action">
+          <div class="report-actions">
+            <button type="button" class="button report-launch" id="export-dashboard" disabled>匯出儀表板 PDF</button>
+            <button type="button" class="button primary" id="refresh" aria-describedby="freshness" disabled>
+              <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16.5 9a6.5 6.5 0 1 0-1.2 4.8M16.5 4.5V9H12"/></svg>
+              <span id="refresh-label">立即更新</span>
+            </button>
+          </div>
+          <p class="freshness" id="freshness"><span id="freshness-label">正在讀取公告</span> <time id="checked-at"></time></p>
+        </div>
+      </div>
+    </section>
+    <div class="shell">
+      <div class="refresh-result" id="refresh-result" hidden>
+        <p id="refresh-message" role="status" aria-atomic="true"></p>
+        <button class="button link-button" type="button" id="show-current" hidden>查看本週</button>
+      </div>
+      <div class="filters" id="filters" role="group" aria-label="公告篩選" inert>
+        <div class="segments" role="group" aria-label="時間範圍">
+          <button type="button" data-range="7" aria-pressed="true">週報</button><button type="button" data-range="30" aria-pressed="false">近 30 日</button><button type="button" data-range="90" aria-pressed="false">近 90 日</button>
+        </div>
+        <label class="control"><span>週次</span><span class="select-wrap"><select id="week" disabled></select></span></label>
+        <label class="control"><span>產品平台</span><span class="select-wrap"><select id="product"><option value="">全部產品</option></select></span></label>
+        <label class="control"><span>Impact</span><span class="select-wrap"><select id="severity"><option value="">全部級別</option></select></span></label>
+        <button class="button link-button clear" id="reset" type="button">重設</button>
+      </div>
+      <p id="warning" class="warning" hidden></p>
+      <div id="skeleton" aria-hidden="true">
+        <div class="skeleton-metrics"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="skeleton-panels"><i></i><i></i></div>
+      </div>
+      <div id="dashboard" hidden>
+        <div class="section-heading"><div><h2>影響等級</h2><p id="period"></p></div><p class="total" id="total"></p></div>
+        <div id="metrics" class="metrics" role="group" aria-label="依 Impact 篩選"></div>
+        <div class="panels">
+          <section class="surface panel trend" aria-labelledby="trend-title">
+            <div class="panel-head"><div><h2 id="trend-title">公告發布與更新趨勢</h2><p id="trend-unit">每週公告數</p></div></div>
+            <div class="plot" id="plot"></div>
+          </section>
+          <section class="surface panel composition" aria-labelledby="mix-title">
+            <div class="panel-head"><h2 id="mix-title">Impact 分布</h2></div>
+            <div class="mix" id="mix"></div>
+          </section>
+        </div>
+        <section class="surface panel products" aria-labelledby="products-title">
+          <div class="panel-head"><div><h2 id="products-title">受影響產品平台</h2><p>同一則公告可計入多個產品。依標題分類的公告會在明細標註。</p></div></div>
+          <div id="products" class="products-grid"></div>
+        </section>
+        <section class="surface panel records" aria-labelledby="records-title">
+          <div class="panel-head"><div><h2 id="records-title">公告明細</h2><p id="record-count"></p></div><label class="control search"><span class="sr">搜尋公告</span><input type="search" id="search" placeholder="搜尋標題、產品、CVE"></label></div>
+          <div class="record-report-bar">
+            <p id="report-selection" role="status">已勾選 0 則</p>
+            <div class="report-actions">
+              <button type="button" class="button link-button" id="clear-report-selection" disabled>清除勾選</button>
+              <button type="button" class="button" id="export-selected" disabled>產生勾選公告 PDF</button>
+            </div>
+          </div>
+          <div id="records"></div>
+          <nav class="pager" id="pager" aria-label="公告頁次" hidden><button id="previous" type="button" class="button">上一頁</button><span id="page"></span><button id="next" type="button" class="button">下一頁</button></nav>
+        </section>
+      </div>
+      <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+      <p id="announce" class="sr" aria-live="polite"></p>
+      <footer><p>首次發布或 Last Updated 落在所選期間即計入，每則只計一次。兩日皆符合時，趨勢採最後更新日。週一至週日，台灣時間。</p><div><a href="https://www.cisco.com/.well-known/csaf/changes.csv" target="_blank" rel="noopener noreferrer">CSAF 索引</a><a href="https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html" target="_blank" rel="noopener noreferrer">Cisco 評級政策</a></div></footer>
+    </div>
+  </main>
+  <dialog id="report-preview" class="report-preview" aria-labelledby="report-preview-title">
+    <div class="report-toolbar">
+      <div>
+        <h2 id="report-preview-title">PDF 預覽</h2>
+        <p id="report-progress" role="status"></p>
+      </div>
+      <div class="report-actions">
+        <button type="button" class="button" id="close-report" autofocus>關閉</button>
+        <button type="button" class="button" id="translate-report" hidden disabled>翻譯成繁中</button>
+        <button type="button" class="button primary" id="save-report" disabled>另存為 PDF</button>
+      </div>
+    </div>
+    <div class="report-paper" id="report-content"></div>
+  </dialog>
+  <div class="report-paper" id="report-print"></div>
+</body>
+</html>

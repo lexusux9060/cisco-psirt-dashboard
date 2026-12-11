@@ -1,0 +1,1032 @@
+{
+  "coverageStart": "2026-09-07",
+  "coveredThrough": "2026-12-07T16:00:00.000Z",
+  "checkedAt": "2026-12-08T02:03:00.000Z",
+  "stale": false,
+  "backfillPending": true,
+  "rows": [
+    {
+      "id": "cisco-sa-clamav-multi-e93M3vdA",
+      "title": "ClamAV Vulnerabilities Affecting Cisco Products: November 2026",
+      "published": "2026-11-18T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "其他"
+      ],
+      "cves": [
+        "CVE-2026-76422",
+        "CVE-2026-76411",
+        "CVE-2026-76414",
+        "CVE-2026-76415",
+        "CVE-2026-76416",
+        "CVE-2026-76417",
+        "CVE-2026-76421",
+        "CVE-2026-76430",
+        "CVE-2026-76515",
+        "CVE-2026-76516"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-clamav-multi-e93M3vdA",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-emudhra-info-ScS22A1r",
+      "title": "Cisco Informational for Emergency Distrust of eMudhra Root and Intermediate Certificate Authorities",
+      "published": "2026-10-23T16:00:00.000Z",
+      "impact": "Informational",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-emudhra-info-ScS22A1r",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-oct2026-node-js-Jj3SQ19u",
+      "title": "Vulnerabilities in Node.js and Brotli Affecting Cisco Products: October 2026",
+      "published": "2026-10-27T21:30:00.000Z",
+      "impact": "High",
+      "products": [
+        "Nexus",
+        "ASA",
+        "FTD",
+        "Firepower",
+        "ISE",
+        "NX-OS",
+        "FMC"
+      ],
+      "cves": [
+        "CVE-2026-105483",
+        "CVE-2026-111497",
+        "CVE-2026-105482",
+        "CVE-2026-106069"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-oct2026-node-js-Jj3SQ19u",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-nginx-nov-2026-e8jska2s",
+      "title": "Vulnerabilities in nginx Affecting Cisco Products: November 2026",
+      "published": "2026-11-20T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ISE"
+      ],
+      "cves": [
+        "CVE-2026-113425",
+        "CVE-2026-121810",
+        "CVE-2026-123007",
+        "CVE-2026-123633",
+        "CVE-2026-123634"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nginx-nov-2026-e8jska2s",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-finesse-ssrf-mmSuyugS",
+      "title": "Cisco Finesse Server-Side Request Forgery Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "其他"
+      ],
+      "cves": [
+        "CVE-2026-20362"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-finesse-ssrf-mmSuyugS",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-nov2026-java-rce-eCa6ss9z",
+      "title": "Vulnerability in Oracle OpenJDK (Java4Shell) Affecting Cisco Products: November 2026",
+      "published": "2026-11-18T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "其他"
+      ],
+      "cves": [
+        "CVE-2026-114938"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nov2026-java-rce-eCa6ss9z",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-phpaftershell-nov-2026-kT9pL4Xe",
+      "title": "Vulnerability in PHP Affecting Cisco Products: November 2026",
+      "published": "2026-11-23T20:20:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "Expressway",
+        "URWB",
+        "Duo"
+      ],
+      "cves": [
+        "CVE-2026-126714"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-phpaftershell-nov-2026-kT9pL4Xe",
+      "productEvidence": "Cisco 公告原文"
+    },
+    {
+      "id": "cisco-sa-ucs-uefi-sb-bypass-eb6xC5GW",
+      "title": "Cisco UCS and UCS-Based Appliances UEFI Shell Secure Boot Bypass Vulnerability",
+      "published": "2026-09-08T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "UCS"
+      ],
+      "cves": [
+        "CVE-2026-20293"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ucs-uefi-sb-bypass-eb6xC5GW",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-vcs-static-cred-hr7EWZ8t",
+      "title": "Cisco Expressway Series Remote Code Execution Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "Expressway"
+      ],
+      "cves": [
+        "CVE-2026-76466"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-vcs-static-cred-hr7EWZ8t",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-ise-auth-bypass-1-MxcTNgwx",
+      "title": "Cisco Identity Services Engine Authorization Bypass Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-auth-bypass-1-MxcTNgwx",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-meraki-os-drbEX9GH",
+      "title": "Cisco Meraki Security Hardening Release: October 2026",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-meraki-os-drbEX9GH",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-php-october26-Jj384Daq",
+      "title": "Vulnerabilities in PHP Affecting Cisco Products: October 2026",
+      "published": "2026-10-21T19:12:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-php-october26-Jj384Daq",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-cucs-rce-LzHSFRDQ",
+      "title": "Cisco UCS Central Software Remote Code Execution Vulnerability",
+      "published": "2026-11-04T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "UCS"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-cucs-rce-LzHSFRDQ",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-cert-mE9BD5GO",
+      "title": "Cisco Identity Services Engine Authorization Bypass Vulnerability",
+      "published": "2026-11-04T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-cert-mE9BD5GO",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-cucm-xss-5mQn2U5z",
+      "title": "Cisco Unified Communications Manager Cross-Site Scripting Vulnerability",
+      "published": "2026-11-04T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-cucm-xss-5mQn2U5z",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-notice-I8z3n6lK",
+      "title": "Cisco Advance Notification for Publication of November 4, 2026, Security Advisories",
+      "published": "2026-10-28T16:00:00.000Z",
+      "impact": "Informational",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-notice-I8z3n6lK",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-esa-inj-2bLVGmhX",
+      "title": "Cisco Secure Email Gateway SQL Injection Vulnerability",
+      "published": "2026-09-14T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-esa-inj-2bLVGmhX",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asaftd-tunnel-dos-s6mgkb75",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software Remote Access SSL VPN Tunnel Denial of Service Vulnerability",
+      "published": "2026-10-28T19:15:00.000Z",
+      "impact": "High",
+      "products": [
+        "ASA",
+        "FTD",
+        "Firepower"
+      ],
+      "cves": [
+        "CVE-2026-76418"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-tunnel-dos-s6mgkb75",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-voice-hardening-twgbH9e3",
+      "title": "Cisco Unified Communications Products Security Hardening Release: October 2026",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-voice-hardening-twgbH9e3",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-exwy-hardening-FhcqBVcs",
+      "title": "Cisco Expressway Series Security Hardening Release: October 2026",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "Expressway"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-exwy-hardening-FhcqBVcs",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-snort3-ybgmhTQe",
+      "title": "Multiple Cisco Products Snort 3 Security Hardening Release: October 2026",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-snort3-ybgmhTQe",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-snort3-mime-vulns-bkXjcKkt",
+      "title": "Multiple Cisco Products Snort 3 SMTP MIME Denial of Service Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snort3-mime-vulns-bkXjcKkt",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-snort3-misc-dos-6mB22qAK",
+      "title": "Multiple Cisco Products Snort 3 Denial of Service Vulnerabilities",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snort3-misc-dos-6mB22qAK",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-snort3-gre-JNpMHrTv",
+      "title": "Multiple Cisco Products Snort 3 Generic Routing Encapsulation Denial of Service Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snort3-gre-JNpMHrTv",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-snort3-gtpcodec-dos-Rmecfepz",
+      "title": "Multiple Cisco Products Snort 3 Denial of Service Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snort3-gtpcodec-dos-Rmecfepz",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-snort3-vba-bufdos-jAuFdvn9",
+      "title": "Multiple Cisco Products Snort 3 Visual Basic for Applications Buffer Overflow Denial of Service Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-snort3-vba-bufdos-jAuFdvn9",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-sec-client-priv-esc-muF8eZdm",
+      "title": "Cisco Secure Client Secure Firewall Posture Module Privilege Escalation Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-sec-client-priv-esc-muF8eZdm",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-opensrc-snort3-2fXGJPfe",
+      "title": "Open Source Snort 3 Control Channel Socket Arbitrary Command Execution Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-opensrc-snort3-2fXGJPfe",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asr9k-tUyxcyXN",
+      "title": "Cisco IOS XR Software for ASR 9000 Series Routers IPv4 Unicast Packets Denial of Service Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "IOS XR"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asr9k-tUyxcyXN",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-expressway-inf-disc-vvYqgSTS",
+      "title": "Cisco Expressway Series Information Disclosure Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "Expressway"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-expressway-inf-disc-vvYqgSTS",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-cucm-access-PW9e8Jt2",
+      "title": "Cisco Unified Communications Manager Improper Access Control Vulnerability",
+      "published": "2026-10-21T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-cucm-access-PW9e8Jt2",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-notice-QGwHnJ6k",
+      "title": "Cisco Advance Notification for Publication of October 21, 2026, Security Advisories",
+      "published": "2026-10-14T16:00:00.000Z",
+      "impact": "Informational",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-notice-QGwHnJ6k",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-esa-dfCrfXkm",
+      "title": "Cisco Secure Email Gateway and Secure Email and Web Manager Security Hardening Release: September 2026",
+      "published": "2026-09-14T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-esa-dfCrfXkm",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-esa-afw-zqYJkjxp",
+      "title": "Cisco Secure Email Gateway Arbitrary File Write Vulnerability",
+      "published": "2026-10-14T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-esa-afw-zqYJkjxp",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-napi-rce-r2shwu2j",
+      "title": "Cisco NX-OS Software NX-API Remote Code Execution Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "NX-OS"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-napi-rce-r2shwu2j",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ssm-access-nttb2dhE",
+      "title": "Cisco License (Smart Software Manager) On-Prem Vulnerabilities",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ssm-access-nttb2dhE",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ngoam-rce-LWKQ4BU",
+      "title": "Cisco Nexus 3000 and 9000 Series Switches NGOAM Remote Code Execution Vulnerabilities",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "Nexus"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ngoam-rce-LWKQ4BU",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-moam-rce-uBTzYV7",
+      "title": "Cisco Nexus 3000 and 9000 Series Switches MPLS OAM Remote Code Execution Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "Nexus"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-moam-rce-uBTzYV7",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-ssm-Ph77wdhf",
+      "title": "Cisco License (Smart Software Manager) On-Prem Security Hardening Release: October 2026",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-ssm-Ph77wdhf",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-nxosw1-cWzSbtR",
+      "title": "Cisco NX-OS Software Security Hardening Release: October 2026",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "NX-OS"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-nxosw1-cWzSbtR",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-apic-UOXWtfh",
+      "title": "Cisco Application Policy Infrastructure Controller Security Hardening Release: October 2026",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ACI"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-apic-UOXWtfh",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-nxos-nscpdos-SnderkC7",
+      "title": "Cisco NX-OS Software Control Plane Denial of Service Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "NX-OS"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nxos-nscpdos-SnderkC7",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-nxos-mppe-dhKZAFgb",
+      "title": "Cisco NX-OS Software Python Sandbox Escape Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "NX-OS"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-nxos-mppe-dhKZAFgb",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-apic-info-priv-enAdB5vD",
+      "title": "Cisco Application Policy Infrastructure Controller Unauthorized File Access Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ACI"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-apic-info-priv-enAdB5vD",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-apic-cmdinj-L6VR4E7",
+      "title": "Cisco Application Policy Infrastructure Controller API Command Injection Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ACI"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-apic-cmdinj-L6VR4E7",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-aci-epgcbp-SfDU7NLf",
+      "title": "Cisco Nexus 9000 Series Fabric Switches in ACI Mode Endpoint Group Contract Bypass Vulnerability",
+      "published": "2026-10-07T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "Nexus",
+        "ACI"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-aci-epgcbp-SfDU7NLf",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-notice-fBn58ELx",
+      "title": "Cisco Advance Notification for Publication of October 7, 2026, Security Advisories",
+      "published": "2026-09-30T16:00:00.000Z",
+      "impact": "Informational",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-notice-fBn58ELx",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-sdwan-webauth-xr8beuuU",
+      "title": "Cisco Catalyst SD-WAN Manager API Authentication Bypass Vulnerability",
+      "published": "2026-09-30T13:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "SD-WAN"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-sdwan-webauth-xr8beuuU",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-multiauth-bypass-sgD2HbL4",
+      "title": "Cisco Identity Services Engine Authentication Bypass Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-multiauth-bypass-sgD2HbL4",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-asaftdfmc-uvpPROhN",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance, Secure Firewall Threat Defense, and Secure Firewall Management Center Software Hardening Release: September 2026",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ASA",
+        "FTD",
+        "FMC"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-asaftdfmc-uvpPROhN",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asa-ftd-logging-dos-ZXXNesfN",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software Logging Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ASA",
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asa-ftd-logging-dos-ZXXNesfN",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asaftd-dtls-dos-Kp57HkyO",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software for Secure Firewall 3100 and 4200 Series DTLS Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ASA",
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-dtls-dos-Kp57HkyO",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asaftd-ikev2cert-dos-uWyc2xtv",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software IKEv2 Certificate Authentication Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ASA",
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-ikev2cert-dos-uWyc2xtv",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asaftd-eigrp-dos-GOhNejSj",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software EIGRP Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ASA",
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-eigrp-dos-GOhNejSj",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ftd-acl-bypass-8p6vFvw",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software Object Group Access Control List Bypass Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ASA",
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ftd-acl-bypass-8p6vFvw",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-asaftd-tcpdns-dos-p6dUnjr5",
+      "title": "Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software TCP DNS Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ASA",
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-asaftd-tcpdns-dos-p6dUnjr5",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-rce-se7bYU57",
+      "title": "Cisco Identity Services Engine Remote Code Execution Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-rce-se7bYU57",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-multi-hrP9jQSQ",
+      "title": "Cisco Identity Services Engine Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-multi-hrP9jQSQ",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-mult-vul-ymSsTLCc",
+      "title": "Cisco Identity Services Engine Authenticated Remote Code Execution and API Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-mult-vul-ymSsTLCc",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-cmd-inj-e2CuZCYZ",
+      "title": "Cisco Identity Services Engine Command Injection Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-cmd-inj-e2CuZCYZ",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-ndw1-psFvnrg",
+      "title": "Cisco Nexus Dashboard Software Security Hardening Release: September 2026",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "Nexus"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-ndw1-psFvnrg",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-hardening-ise-XU5EwX5T",
+      "title": "Cisco Identity Services Engine Hardening Release: September 2026",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-hardening-ise-XU5EwX5T",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-fmc2-multivulns-HXgcqRG",
+      "title": "Cisco Secure Firewall Management Center Software Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "FMC"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-fmc2-multivulns-HXgcqRG",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-fmc-sftunn-codex-c3O4Jft2",
+      "title": "Cisco Secure Firewall Management Center Software sftunnel Root Arbitrary Code Execution Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "FMC"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-fmc-sftunn-codex-c3O4Jft2",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-fmc-mulivulns-4PsnFwvx",
+      "title": "Cisco Secure Firewall Management Center Software Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "FMC"
+      ],
+      "cves": [
+        "CVE-2026-20340",
+        "CVE-2026-20341",
+        "CVE-2026-20342",
+        "CVE-2026-20343",
+        "CVE-2026-20344"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-fmc-mulivulns-4PsnFwvx",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-fmc-javarce-y2NypXwk",
+      "title": "Cisco Secure Firewall Management Center Software Java Deserialization Remote Code Execution Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "FMC"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-fmc-javarce-y2NypXwk",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ISE-ABP-VNSW7Tn5",
+      "title": "Cisco Identity Services Engine Authentication Bypass Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Critical",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ISE-ABP-VNSW7Tn5",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-sql-inj-3QTKR947",
+      "title": "Cisco Identity Services Engine SQL Injection Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-sql-inj-3QTKR947",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-RADIUS-dos-wR3hYPMw",
+      "title": "Cisco Identity Services Engine RADIUS Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-RADIUS-dos-wR3hYPMw",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ftd-tls1.3-dos-dLxwFWgF",
+      "title": "Cisco Secure Firewall Threat Defense Software TLS 1.3 Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ftd-tls1.3-dos-dLxwFWgF",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-fmcftd-sftun-multivulns-WGVHOrN3",
+      "title": "Cisco Secure Firewall Management Center and Secure Firewall Threat Defense Software sftunnel Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "High",
+      "products": [
+        "FTD",
+        "FMC"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-fmcftd-sftun-multivulns-WGVHOrN3",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-teva-os-command-W4GAO6jp",
+      "title": "Cisco ThousandEyes Virtual Appliance Authenticated Web Interface Command Injection Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-teva-os-command-W4GAO6jp",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-xss-Uz9VWRQ",
+      "title": "Cisco Identity Services Engine Cross-Site Scripting Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-xss-Uz9VWRQ",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-multisql-inject-JnHK54Rq",
+      "title": "Cisco Identity Services Engine SQL and HQL Injection Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-multisql-inject-JnHK54Rq",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-multi-vuln-kWLeNnRD",
+      "title": "Cisco Identity Services Engine 802.1X Session Hijack and Information Disclosure Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [
+        "CVE-2026-20071",
+        "CVE-2026-20072"
+      ],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-multi-vuln-kWLeNnRD",
+      "productEvidence": "Cisco 受影響產品資料"
+    },
+    {
+      "id": "cisco-sa-ise-multi-traversal-WDTgYCdn",
+      "title": "Cisco Identity Services Engine Multiple Path Traversal Vulnerabilities",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-multi-traversal-WDTgYCdn",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ise-inf-disc-LFWvcCu",
+      "title": "Cisco Identity Services Engine Information Disclosure Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "ISE"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ise-inf-disc-LFWvcCu",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-ftd-snort2-ssldos-Mw7WYX9c",
+      "title": "Cisco Secure Firewall Threat Defense Software Snort 2 SSL/TLS Denial of Service Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "FTD"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-ftd-snort2-ssldos-Mw7WYX9c",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-auth-bypass-broadwor-57m9dmm5",
+      "title": "Cisco BroadWorks CommPilot Application Software Authorization Bypass Vulnerability",
+      "published": "2026-09-16T16:00:00.000Z",
+      "impact": "Medium",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-auth-bypass-broadwor-57m9dmm5",
+      "productEvidence": "Cisco 公告標題"
+    },
+    {
+      "id": "cisco-sa-notice-jfxK98ZP",
+      "title": "Cisco Advance Notification for Publication of September 16, 2026, Security Advisories",
+      "published": "2026-09-09T16:00:00.000Z",
+      "impact": "Informational",
+      "products": [
+        "其他"
+      ],
+      "cves": [],
+      "url": "https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-notice-jfxK98ZP",
+      "productEvidence": "Cisco 公告標題"
+    }
+  ]
+}
