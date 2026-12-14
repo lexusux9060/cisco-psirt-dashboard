@@ -2,7 +2,7 @@ export const CSAF = 'https://www.cisco.com/.well-known/csaf/';
 const advisoryBase = 'https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/';
 const productRules = [
   ['Nexus',/\bNexus\b/i], ['ACI',/\bACI\b|Application (?:Centric Infrastructure|Policy Infrastructure Controller)|\bAPIC\b/i],
-  ['IOS XE',/\bIOS[ -]XE\b/i], ['Duo',/\bDuo\b/i],
+  ['IOS-XE',/\bIOS[ -]?XE\b/i], ['Duo',/\bDuo\b/i],
   ['Cisco SASE',/\bSASE\b|\bSecure Access\b|\bUmbrella\b/i],
   ['ASA',/Adaptive Security Appliance|\bASA\b/i], ['FTD',/Threat Defense|\bFTD\b/i],
   ['Firepower',/\bFirepower\b/i], ['ISE',/Identity Services Engine|\bISE\b/i],
@@ -12,23 +12,24 @@ const productRules = [
   ['UCS',/\bUCS\b|Unified Computing System/i], ['Expressway',/\bExpressway\b|\bVCS\b/i],
   ['URWB',/\bURWB\b|Ultra-Reliable Wireless Backhaul/i]
 ];
-const SIR = ['Critical','High','Medium','Low','Informational'];
+export const SIR = ['Critical','High','Medium','Low','Informational'];
+export const PRODUCTS = [...productRules.map(([name]) => name), '其他'];
+
+export function normalizeProductText(text) {
+  return text.replace(/\bIOS[\s‐‑–-]*XE\b/gi, 'IOS-XE');
+}
+
+export function canonicalProducts(names) {
+  const labels = new Set(names.map(normalizeProductText));
+  return PRODUCTS.filter(name => labels.has(name));
+}
+
 export function tagsFor(text) {
-  return productRules.filter(([,rule])=>rule.test(text)).map(([label])=>label);
+  return productRules.filter(([,rule])=>rule.test(normalizeProductText(text))).map(([label])=>label);
 }
 export function advisoryUrl(id) {
   if(!/^cisco-sa-[a-z\d.-]+$/i.test(id))throw new Error('Invalid advisory ID');
   return advisoryBase+id;
-}
-export function parseChanges(csv) {
-  const records = new Map();
-  for(const line of csv.split(/\r?\n/)){
-    const [path,stamp]=line.trim().replaceAll('"','').split(',');
-    if(!/^\d{4}\/cisco-sa-[a-z\d.-]+\.json$/i.test(path??'')||!Number.isFinite(Date.parse(stamp)))continue;
-    if(!records.has(path)||records.get(path)<stamp)records.set(path,stamp);
-  }
-  if(records.size<100)throw new Error('Cisco returned an incomplete index');
-  return [...records].map(([path,stamp])=>({path,stamp})).sort((a,b)=>b.stamp.localeCompare(a.stamp));
 }
 export function knownProductNames(doc) {
   const ids=new Set((doc.vulnerabilities??[]).flatMap(v=>v.product_status?.known_affected??[]));
@@ -55,23 +56,31 @@ export function knownProductNames(doc) {
   for(const id of ids)visit(id);
   return [...found];
 }
-const visibleText=(html)=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ');
-export function publisherImpact(html,id) {
-  const text=visibleText(html);
-  const match=text.match(/\b(Critical|High|Medium|Low|Informational)\s+(?:Advisory|Publication)\s*ID\s*:\s*(cisco-sa-[a-z\d.-]+)\b/i);
-  return match?.[2]?.toLowerCase()===id.toLowerCase() ? SIR.find(s=>s.toLowerCase()===match[1].toLowerCase()) : null;
+export function toAdvisory(csaf) {
+  const document = csaf.document;
+  const tracking = document?.tracking;
+  const published = Date.parse(tracking?.initial_release_date);
+  if (!tracking?.id || !Number.isFinite(published) || !document.title) {
+    throw new Error('Invalid Cisco advisory document');
+  }
+  const names = knownProductNames(csaf);
+  const products = tagsFor(names.length ? names.join(' · ') : document.title);
+  const severity = String(document.aggregate_severity?.text ?? '').toLowerCase();
+  const impact = SIR.find(name => name.toLowerCase() === severity);
+  return {
+    id: tracking.id, title: document.title, url: advisoryUrl(tracking.id),
+    published: new Date(published).toISOString(),
+    revision: Date.parse(tracking.current_release_date),
+    impact: impact ?? (document.category === 'csaf_informational_advisory' ? 'Informational' : null),
+    products: products.length ? products : ['其他'],
+    cves: [...new Set((csaf.vulnerabilities ?? []).map(item => item.cve)
+      .filter(cve => /^CVE-\d{4}-\d{4,}$/.test(cve ?? '')))],
+    productEvidence: names.length ? 'Cisco 受影響產品資料' : 'Cisco 公告標題'
+  };
 }
-export function toAdvisory(csaf,html='') {
-  const d=csaf.document,t=d?.tracking;
-  if(!t?.id||!Number.isFinite(Date.parse(t.initial_release_date))||!d.title)throw new Error('Invalid Cisco advisory document');
-  const url=advisoryUrl(t.id);
-  const exact=publisherImpact(html,t.id);
-  const aggregate=SIR.find(s=>s.toLowerCase()===String(d.aggregate_severity?.text??'').toLowerCase());
-  const impact=exact??aggregate??(d.category==='csaf_informational_advisory'?'Informational':null);
-  const names=knownProductNames(csaf);
-  const officialAffected=visibleText(html).match(/Status of Affected Cisco Products([\s\S]*?)(?:##|Products Confirmed Not Vulnerable|Workarounds|Fixed Software|Exploitation and Public Announcements)/i)?.[1]??'';
-  const products=tagsFor([...(names.length?names:[t.id,d.title]),officialAffected].join(' · '));
-  return {id:t.id,title:d.title,published:new Date(t.initial_release_date).toISOString(),impact,products:products.length?products:['其他'],url,
-    cves:[...new Set((csaf.vulnerabilities??[]).map(v=>v.cve).filter(v=>/^CVE-\d{4}-\d{4,}$/.test(v??'')))],
-    productEvidence:names.length||officialAffected?'Cisco 受影響產品資料':'Cisco 公告標題'};
+
+export function advisorySources(row) {
+  const year = new Date(row.published).getUTCFullYear();
+  return [advisoryUrl(row.id) + '/csaf/' + row.id + '.json',
+    CSAF + year + '/' + row.id.toLowerCase() + '.json'];
 }

@@ -1,9 +1,15 @@
+import { advisorySources, knownProductNames, toAdvisory } from './catalog.mjs';
+
 // Cisco publishes version tables in its Fixed Software note. Remediation
 // records may only say that a fix exists, so prefer the note when present.
 export function advisoryReport(document, row) {
   const advisory = toAdvisory(document);
   if (advisory.id.toLowerCase() !== row.id.toLowerCase()) {
     throw new Error('Cisco advisory ID mismatch');
+  }
+  if (advisory.published !== row.published ||
+      Math.floor(advisory.revision / 60000) < Math.floor(Date.parse(row.modified) / 60000)) {
+    throw new Error('Cisco report is out of date');
   }
   const vulnerabilities = document.vulnerabilities ?? [];
   const notes = document.document.notes ?? [];
@@ -41,13 +47,13 @@ export function advisoryReport(document, row) {
       }
     }
   }
-  const products = row.productEvidence !== 'Cisco 公告標題' ? row.products : advisory.products;
-  const affectedNames = uniqueText(knownProductNames(document));
+
+  const affected = row.products.includes('其他') ? knownProductNames(document) : [];
   return {
-    published: advisory.published,
+    affectedName: affected.length === 1 ? affected[0] : null,
+    published: row.published,
     impact: row.impact ?? advisory.impact,
-    products: products.some(product => product !== '其他') ? products
-      : affectedNames.length ? affectedNames : row.products,
+    products: row.products,
     scores: [...byCve].map(([cve, values]) => ({cve, values: [...values]})),
     summary: summary.length ? summary : uniqueText(vulnerabilities.flatMap(item =>
       (item.notes ?? []).filter(entry => ['summary', 'description'].includes(entry.category)).map(entry => entry.text))),
@@ -59,10 +65,7 @@ export function advisoryReport(document, row) {
 }
 
 export async function fetchAdvisoryReport(row, fetcher = fetch) {
-  const url = advisoryUrl(row.id);
-  const year = new Date(row.published).getUTCFullYear();
-  const sources = [url + '/csaf/' + row.id + '.json', CSAF + year + '/' + row.id.toLowerCase() + '.json'];
-  for (const source of sources) {
+  for (const source of advisorySources(row)) {
     try {
       const response = await fetcher(source, {signal: AbortSignal.timeout(5500)});
       if (!response.ok) continue;

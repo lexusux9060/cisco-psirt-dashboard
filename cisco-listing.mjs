@@ -1,3 +1,5 @@
+import { SIR, advisorySources, advisoryUrl, canonicalProducts, tagsFor, toAdvisory } from './catalog.mjs';
+
 const CISCO_LISTING = 'https://sec.cloudapps.cisco.com/security/center/publicationService.x';
 const LISTING_PAGE_SIZE = 100;
 const UTC_DAY = 86400000;
@@ -70,6 +72,80 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
   throw new Error('Cisco listing did not reach the last verified period');
 }
 
+// Verified against the affected product tables at advisoryUrl(id). A new revision
+// expires the review, even if the advisory title is unchanged.
+const reviewedProducts = new Map([
+  ['cisco-sa-nov2026-java-rce-eca6ss9z', {
+    modified: '2026-12-02T19:47:23.483Z', products: ['其他']
+  }],
+  ['cisco-sa-php-october26-jj384daq', {
+    modified: '2026-11-06T14:21:13.540Z', products: ['Duo', 'ISE', 'Expressway', 'URWB']
+  }],
+  ['cisco-sa-phpaftershell-nov-2026-kt9pl4xe', {
+    modified: '2026-12-01T16:11:16.000Z', products: ['Duo', 'Expressway', 'URWB']
+  }],
+  ['cisco-sa-oct2026-node-js-jj3sq19u', {
+    modified: '2026-12-09T18:24:24.017Z', products: ['Nexus', 'Duo', 'NX-OS']
+  }],
+  ['cisco-sa-nginx-nov-2026-e8jska2s', {
+    modified: '2026-12-08T19:25:19.490Z', products: ['Nexus', 'ISE', 'NX-OS', 'UCS']
+  }],
+  ['cisco-sa-snmpv3-qkeyvzsy', {
+    modified: '2026-12-10T22:30:25.450Z', products: ['IOS-XE', 'IOS']
+  }]
+]);
+
+function normalizeRow(input) {
+  const row = { ...input, modified: input.modified ?? input.published };
+  const review = reviewedProducts.get(row.id.toLowerCase());
+  const products = canonicalProducts(row.products ?? []);
+  const normalized = { ...row, url: advisoryUrl(row.id), products: products.length ? products : ['其他'] };
+  if (review && review.modified === row.modified) {
+    return { ...normalized, products: review.products, productEvidence: 'Cisco 公告原文',
+      productsVerifiedAt: row.modified, productAttempts: 0 };
+  }
+  if (row.impact !== 'Informational' && row.productsVerifiedAt !== row.modified) {
+    normalized.productEvidence = row.productEvidence === 'Cisco 公告標題' ? 'Cisco 公告標題' : '產品待複核';
+  }
+  return normalized;
+}
+
+export function normalizeReport(report) {
+  const rows = new Map();
+  for (const item of report.rows) {
+    const key = item.id.toLowerCase();
+    const existing = rows.get(key);
+    if (!existing || (item.modified ?? item.published) >= (existing.modified ?? existing.published)) {
+      rows.set(key, normalizeRow(item));
+    }
+  }
+  return { ...report, rows: [...rows.values()] };
+}
+
+function combineRows(report, listing) {
+  const rows = new Map(report.rows.map(row => [row.id.toLowerCase(), normalizeRow(row)]));
+  const start = Date.parse(report.coverageStart + 'T00:00:00+08:00');
+  const checkedAt = Date.parse(listing.checkedAt);
+  let added = 0;
+  let revised = 0;
+  for (const row of listing.rows) {
+    if (advisoryActivityInRange(row, start, checkedAt + 1) === null) continue;
+    const key = row.id.toLowerCase();
+    const existing = rows.get(key);
+    if (existing?.modified > row.modified) continue;
+    const changed = !existing || row.modified !== existing.modified;
+    if (!existing) added++;
+    else if (changed) revised++;
+    const productInfo = changed ? {
+      products: row.impact === 'Informational' ? ['其他'] : tagsFor(row.title),
+      productEvidence: 'Cisco 公告標題', productAttempts: 0
+    } : existing;
+    const cves = changed ? row.cves : [...new Set([...row.cves, ...existing.cves])];
+    rows.set(key, normalizeRow({ ...productInfo, ...row, cves }));
+  }
+  return { rows, added, revised };
+}
+
 export function mergeCiscoListing(report, listing, productsById = new Map()) {
   const start = Date.parse(report.coverageStart + 'T00:00:00+08:00');
   const checkedAt = Date.parse(listing.checkedAt);
@@ -78,29 +154,21 @@ export function mergeCiscoListing(report, listing, productsById = new Map()) {
   if (!Number.isFinite(start) || !Number.isFinite(checkedAt) || through < listing.cutoff) {
     throw new Error('Live listing cannot be merged with the current report');
   }
-  const rowsById = new Map(report.rows.map(row => [row.id.toLowerCase(), row]));
-  let added = 0;
-  let revised = 0;
-  for (const row of listing.rows) {
-    if (advisoryActivityInRange(row, start, checkedAt + 1) === null) continue;
-    const key = row.id.toLowerCase();
-    const existing = rowsById.get(key);
-    if (existing?.modified > row.modified) continue;
-    const detail = productsById.get(key);
-    const explicitDetail = detail?.productEvidence === 'Cisco 受影響產品資料';
-    const keepReviewedProducts = existing && existing.productEvidence !== 'Cisco 公告標題';
-    const products = keepReviewedProducts ? existing.products : explicitDetail ? detail.products
-      : row.impact === 'Informational' ? [] : tagsFor(row.title);
-    const productEvidence = keepReviewedProducts ? existing.productEvidence : explicitDetail
-      ? detail.productEvidence : 'Cisco 公告標題';
-    rowsById.set(key, {
-      ...row,
-      cves: [...new Set([...row.cves, ...(detail?.cves ?? []), ...(existing?.cves ?? [])])],
-      products: products.length ? products : ['其他'],
-      productEvidence
-    });
-    if (!existing) added++;
-    else if (row.modified > (existing.modified ?? new Date(oldVerified).toISOString())) revised++;
+  const { rows: rowsById, added, revised } = combineRows(report, listing);
+  for (const [id, detail] of productsById) {
+    const row = rowsById.get(id);
+    if (!row || row.productsVerifiedAt === row.modified) continue;
+    if (!detail) {
+      row.productAttempts = (row.productAttempts ?? 0) + 1;
+      row.productAttemptedAt = listing.checkedAt;
+      continue;
+    }
+    row.products = canonicalProducts(detail.products);
+    row.productEvidence = detail.productEvidence;
+    row.productsVerifiedAt = row.modified;
+    row.productAttempts = 0;
+    delete row.productAttemptedAt;
+    row.cves = [...new Set([...row.cves, ...detail.cves])];
   }
   const reportCheckedAt = new Date(Math.max(checkedAt, oldVerified)).toISOString();
   return {
@@ -120,29 +188,40 @@ export function mergeCiscoListing(report, listing, productsById = new Map()) {
 }
 
 async function fetchCiscoProductDetail(row, fetcher) {
-  const path = row.url + '/csaf/' + row.id + '.json';
-  const response = await fetcher(path, {
-    credentials: 'omit',
-    signal: AbortSignal.timeout(4200)
-  });
-  if (!response.ok) throw new Error('Cisco CSAF HTTP ' + response.status);
-  const document = await response.json();
-  const advisory = toAdvisory(document);
-  if (advisory.id.toLowerCase() !== row.id.toLowerCase() ||
-    Date.parse(advisory.published) !== Date.parse(row.published)) throw new Error('Cisco CSAF dates or ID do not match');
-  return advisory;
+  for (const source of advisorySources(row)) {
+    try {
+      const response = await fetcher(source, { credentials: 'omit', signal: AbortSignal.timeout(5500) });
+      if (!response.ok) continue;
+      const detail = toAdvisory(await response.json());
+      if (detail.id.toLowerCase() !== row.id.toLowerCase() ||
+          detail.published !== row.published ||
+          detail.productEvidence !== 'Cisco 受影響產品資料') continue;
+      // Cisco's publication service can supply sub-minute precision absent from CSAF.
+      if (Math.floor(detail.revision / 60000) === Math.floor(Date.parse(row.modified) / 60000)) return detail;
+    } catch {
+      // Try the secondary Cisco index, then retain a pending entry for the next pass.
+    }
+  }
+  return null;
 }
 
-export async function fetchCiscoProductDetails(report, listing, fetcher = fetch) {
-  const known = new Map(report.rows.map(row => [row.id.toLowerCase(), row]));
-  const cutoff = Date.parse(report.coverageStart + 'T00:00:00+08:00');
-  const candidates = listing.rows.filter(row => {
-    if (advisoryActivityInRange(row, cutoff, Infinity) === null || row.impact === 'Informational') return false;
-    const previous = known.get(row.id.toLowerCase());
-    return !previous || previous.productEvidence === 'Cisco 公告標題';
-  }).slice(0, 6);
-  const details = await Promise.allSettled(candidates.map(row => fetchCiscoProductDetail(row, fetcher)));
-  return new Map(details.filter(detail => detail.status === 'fulfilled').map(detail => {
-    return [detail.value.id.toLowerCase(), detail.value];
-  }));
+export async function fetchCiscoProductDetails(report, listing, fetcher = fetch, { budgetMs = 10500 } = {}) {
+  const { rows } = combineRows(report, listing);
+  const candidates = [...rows.values()].filter(row =>
+    row.impact !== 'Informational' && row.productsVerifiedAt !== row.modified
+  ).sort((a, b) => (a.productAttempts ?? 0) - (b.productAttempts ?? 0)
+    || (a.productAttemptedAt ?? '').localeCompare(b.productAttemptedAt ?? '')
+    || b.modified.localeCompare(a.modified));
+  const deadline = Date.now() + budgetMs;
+  const results = new Map();
+  let next = 0;
+  async function worker() {
+    while (next < candidates.length && Date.now() < deadline) {
+      const row = candidates[next++];
+      const detail = await fetchCiscoProductDetail(row, fetcher);
+      results.set(row.id.toLowerCase(), detail);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, worker));
+  return results;
 }

@@ -1,3 +1,6 @@
+import { fetchAdvisoryReport } from './advisory-report.mjs';
+import { normalizeProductText } from './catalog.mjs';
+
 const reportDialog = document.getElementById('report-preview');
 const reportContent = document.getElementById('report-content');
 const printSurface = document.getElementById('report-print');
@@ -33,7 +36,8 @@ function table(headers, rows, className = 'report-table') {
   const result = node('table',undefined,className);
   const head = result.createTHead().insertRow();
   for (const label of headers) {
-    const cell = node('th',label);
+    const cell = node('th');
+    cell.append(label);
     cell.scope = 'col';
     head.append(cell);
   }
@@ -51,6 +55,7 @@ function reportSection(title, content, className = 'report-section') {
 }
 function beginReport(title, line) {
   reportTitle = title;
+  reportContent.classList.remove('compact-overview');
   selectedReport = null;
   previewTitle.textContent = title;
   saveButton.disabled = true;
@@ -72,6 +77,7 @@ function beginReport(title, line) {
 document.getElementById('close-report').addEventListener('click',()=>reportDialog.close());
 saveButton.addEventListener('click',()=>{
   const priorTitle = document.title;
+  printSurface.classList.toggle('compact-overview', reportContent.classList.contains('compact-overview'));
   printSurface.replaceChildren(...Array.from(reportContent.children, child=>child.cloneNode(true)));
   document.title = reportTitle;
   document.body.classList.add('printing-report');
@@ -126,7 +132,8 @@ function impactChart(impact) {
 
 export function openDashboardReport(report) {
   beginReport('Cisco PSIRT 儀表板報告', report.period);
-  const settings = '篩選 ' + report.filters.join(' · ') + '　最後查核 ' + (report.checkedAt || '未提供');
+  if (report.rows.length <= 5) reportContent.classList.add('compact-overview');
+  const settings = '篩選 ' + report.filters.join(' · ') + '　' + report.source + ' ' + (report.checkedAt || '未提供');
   reportContent.append(node('p',settings,'report-muted'));
   if (report.warning) reportContent.append(node('p',report.warning,'report-notice'));
   const metrics = node('div',undefined,'report-kpis');
@@ -140,7 +147,7 @@ export function openDashboardReport(report) {
   const composition = node('div',undefined,'report-mix');
   composition.append(impactChart(report.impact),table(['Impact','公告數'],report.impact.map(entry=>[entry.name,entry.display])));
   const charts = node('div',undefined,'report-charts');
-  charts.append(reportSection('公告發布與更新趨勢',trend),reportSection('Impact 分布',composition));
+  charts.append(reportSection('公告發布與更新趨勢',trend),reportSection('篩選後的級別分布',composition));
   const products = node('ul',undefined,'report-products');
   for (const entry of report.products) {
     const item = node('li');
@@ -153,11 +160,13 @@ export function openDashboardReport(report) {
   if (report.rows.length) {
     const rows = report.rows.map(row => {
       const title = node('div');
-      title.append(reportLink(row.title,row.url),node('small',row.cves.join('、') || row.id,'report-record-id'));
+      title.append(reportLink(normalizeProductText(row.title),row.url),node('small',row.cves.join('、') || row.id,'report-record-id'));
       const dates = node('div');
       dates.append(node('div','首次發布 '+formatDate(row.published)));
       if (Date.parse(row.modified)>Date.parse(row.published)) dates.append(node('div','最後更新 '+formatDate(row.modified)));
-      return [title,dates,row.impact??'待確認',row.products.join('、')||'未提供'];
+      const products = node('div', row.products.join('、') || '未提供');
+      if (!row.productsVerifiedAt && row.impact !== 'Informational') products.append(node('small','分類待複核','report-record-id'));
+      return [title,dates,row.impact??'待確認',products];
     });
     advisoryList.append(table(['Cisco 公告','日期（台灣時間）','Impact','產品平台'],rows,'report-table report-overview-table'));
   }
@@ -198,16 +207,28 @@ function officialSection(label, entries, row, unavailable) {
   } else {
     cells.push([node('p',unavailable?'暫時無法讀取 Cisco 資料。':'Cisco CSAF 未提供此欄。請參閱公告原文。','report-muted')]);
   }
-  return table([label],cells,'report-table report-detail-table');
+  const language = unavailable || !entries?.length ? '待補' :
+    entries.every(entry => entry.lang === 'zh-Hant') ? '繁中' :
+    entries.some(entry => entry.lang === 'zh-Hant') ? '繁中與原文' : 'Cisco 原文';
+  const heading = node('div', label + ' · ' + language);
+  heading.append(node('small', row.id, 'report-record-id'));
+  return table([heading],cells,'report-table report-detail-table');
 }
 function selectedAdvisory(row, details, sections) {
   const article = node('article',undefined,'report-advisory');
   const heading = node('div',undefined,'report-advisory-lead');
-  heading.append(node('h3',row.title),reportLink('查看 Cisco 公告原文',row.url),node('p',row.id,'report-muted'));
+  heading.append(node('h3',normalizeProductText(row.title)),reportLink('查看 Cisco 公告原文',row.url),node('p',row.id,'report-muted'));
+  heading.append(node('p','選入期間與原因　' + row.selection, 'report-muted'));
+  if (!row.productsVerifiedAt && row.impact !== 'Informational') {
+    heading.append(node('p','產品分類待複核，請以 Cisco 公告為準。','report-notice'));
+  }
+  const equipment = (details?.products ?? row.products).join('、') || '未提供';
+  const platform = equipment === '其他' && details?.affectedName ? '其他（' + details.affectedName + '）' : equipment;
   const fields = [
     ['發布日期（台灣時間）',formatDate(details?.published ?? row.published)],
+    ['最後更新（台灣時間）',formatDate(row.modified)],
     ['風險等級（Cisco SIR）',details?.impact ?? row.impact ?? '待確認'],
-    ['漏洞影響範圍（影響設備）',(details?.products ?? row.products).join('、') || '未提供']
+    ['漏洞影響範圍（影響設備）',platform]
   ];
   const metadata = table(fields.map(([label])=>label),[fields.map(([,value])=>value)],'report-table report-metadata-table');
   const scores = (details?.scores ?? row.cves.map(cve=>({cve,values:[]})))
@@ -238,6 +259,8 @@ async function translateEntry(entry, translator, signal) {
       return {...entry,failed:true};
     }
     const output = await translator.translate(masked,{signal});
+    const unprotected = output.replace(/ZXQ\s*\d+\s*QXZ/gi, '');
+    if (/https?:\/\/|\bCVE-\d|\b\d+\.\d+/.test(unprotected)) return {...entry,failed:true};
     const restored = new Set();
     let invalid = false;
     const text = output.replace(/ZXQ\s*(\d+)\s*QXZ/gi,(tag,id)=>{
@@ -246,7 +269,7 @@ async function translateEntry(entry, translator, signal) {
       restored.add(index);
       return literals[index];
     });
-    if (invalid||restored.size!==literals.length||!/\p{Script=Han}/u.test(text)) return {...entry,failed:true};
+    if (invalid || /ZXQ\s*\d/i.test(text) || restored.size!==literals.length||!/\p{Script=Han}/u.test(text)) return {...entry,failed:true};
     return {text,lang:'zh-Hant'};
   } catch (error) {
     if (signal.aborted) throw error;
@@ -316,7 +339,7 @@ translateButton.addEventListener('click',async ()=>{
   } catch {
     if (!request.signal.aborted) progress.textContent = '無法啟用繁中翻譯。可重試或匯出 Cisco 原文。';
   } finally {
-    if (!request.signal.aborted) translator?.destroy?.();
+    translator?.destroy?.();
     reportDialog.removeEventListener('close',abort);
     if (!request.signal.aborted && selectedReport===view) {
       translateButton.disabled = false;
@@ -366,5 +389,3 @@ export async function openSelectedReport(rows) {
   if (['available','downloadable','downloading'].includes(available)) translateButton.disabled = false;
   else progress.textContent = translationUnavailable;
 }
-import { fetchAdvisoryReport } from './cisco.js';
-

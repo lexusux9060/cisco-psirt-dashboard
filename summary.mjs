@@ -1,0 +1,114 @@
+import { PRODUCTS, SIR, normalizeProductText } from './catalog.mjs';
+import { advisoryActivityInRange } from './cisco-listing.mjs';
+
+export const dayMs = 86400000;
+const taipeiOffset = 8 * 3600000;
+const dateKey = (time) => new Date(time).toISOString().slice(0,10);
+const dayStart = (time) => Math.floor((time + taipeiOffset) / dayMs) * dayMs - taipeiOffset;
+export const weekStart = (time) => {
+  const start = dayStart(time);
+  return start - ((new Date(start + taipeiOffset).getUTCDay() + 6) % 7) * dayMs;
+};
+export const localKey = (time) => dateKey(time + taipeiOffset);
+export const isoStart = (key) => Date.parse(key + 'T00:00:00+08:00');
+
+export function displayCount(count, complete) {
+  if (!complete && count === 0) return '—';
+  return String(count);
+}
+
+export function covered(data, from, until) {
+  return from >= isoStart(data.coverageStart) && from >= isoStart(data.revisionCoverageStart) &&
+    until <= Date.parse(data.coveredThrough) && until <= Date.parse(data.revisionCoveredThrough) && !data.incomplete;
+}
+
+export function weeklyDue(now) {
+  return weekStart(now) + 8 * 3600000;
+}
+
+export function updatePending(snapshot, now) {
+  const due = weeklyDue(now);
+  return now >= due && !(Date.parse(snapshot?.revisionCoveredThrough) >= due);
+}
+
+export function inPeriod(rows, from, until) {
+  const result = [];
+  for (const row of rows) {
+    const activity = advisoryActivityInRange(row, from, until);
+    if (activity === null) continue;
+    const first = Date.parse(row.published);
+    const change = first >= from && first < until ? '首次發布' : '修訂';
+    result.push({ ...row, activity, change });
+  }
+  return result;
+}
+
+function matchQuery(row, query) {
+  if (!query) return true;
+  if (/^cve-\d{4}-\d{4,}$/i.test(query)) return row.cves.some(id => id.toLowerCase() === query);
+  if (/^cisco-sa-.+-[a-z0-9]{8}$/i.test(query)) return row.id.toLowerCase() === query;
+  return [row.title, row.id, row.impact, ...row.products, ...row.cves]
+    .some(value => value && normalizeProductText(value).toLowerCase().includes(query));
+}
+
+function compareRisk(a, b) {
+  const rank = row => row.impact ? SIR.indexOf(row.impact) : SIR.length;
+  return rank(a) - rank(b);
+}
+
+export function sortedRecords(rows, sort) {
+  return [...rows].sort((a, b) => (sort === 'risk' ? compareRisk(a, b) : 0)
+    || b.activity - a.activity || a.id.localeCompare(b.id));
+}
+
+function distribution(rows, prior, complete, priorComplete) {
+  return SIR.map(name => {
+    const total = rows.filter(row => row.impact === name).length;
+    const previous = prior.filter(row => row.impact === name).length;
+    const difference = total - previous;
+    let delta = '前期資料待核對';
+    if (complete && priorComplete) {
+      delta = difference === 0 ? '與前期持平' : '較前期 ' + (difference > 0 ? '+' : '') + difference;
+    }
+    return { name, total, display: displayCount(total, complete), delta };
+  });
+}
+
+export function summarize(data, state, now = Date.now()) {
+  const anchor = isoStart(state.week);
+  const current = anchor === weekStart(now);
+  const endOfWeek = anchor + 7 * dayMs;
+  const until = current ? Math.max(anchor + 1, Math.min(now, endOfWeek, Date.parse(data.coveredThrough))) : endOfWeek;
+  let from = until - state.days * dayMs;
+  if (current) from = state.days === 7 ? anchor : dayStart(until - 1) - (state.days - 1) * dayMs;
+  const duration = until - from;
+  const previous = current && state.days === 7 ? from - 7 * dayMs : from - duration;
+  const priorUntil = previous + duration;
+  const complete = covered(data, from, until);
+  const priorComplete = covered(data, previous, priorUntil);
+
+  const byProduct = row => {
+    if (state.product === 'watched') return row.products.some(product => state.watched.has(product));
+    return !state.product || row.products.includes(state.product);
+  };
+  const byImpact = row => !state.severity || row.impact === state.severity;
+  const byChange = row => !state.change || row.change === state.change;
+  const rows = inPeriod(data.rows, from, until);
+  const allGrades = rows.filter(byProduct).filter(byChange);
+  const selected = allGrades.filter(byImpact);
+  const prior = inPeriod(data.rows, previous, priorUntil).filter(byProduct).filter(byChange);
+  const query = normalizeProductText(state.query.trim()).toLowerCase();
+  const matching = sortedRecords(selected.filter(row => matchQuery(row, query)), state.sort);
+  const products = PRODUCTS.map(name => {
+    const total = selected.filter(row => row.products.includes(name)).length;
+    return { name, total, display: displayCount(total, complete) };
+  }).sort((a, b) => b.total - a.total);
+  const first = selected.filter(row => row.change === '首次發布').length;
+  const impact = distribution(allGrades, prior, complete, priorComplete);
+  return {
+    from, until, current, complete, matching, selected, products, first,
+    revised: selected.length - first, allCount: allGrades.length, impact,
+    unknown: selected.filter(row => !SIR.includes(row.impact)).length,
+    reportImpact: state.severity ? distribution(selected, prior.filter(byImpact), complete, priorComplete) : impact
+  };
+}

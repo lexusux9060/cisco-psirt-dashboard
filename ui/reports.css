@@ -1,6 +1,7 @@
 .report-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .report-launch { min-height: 2.75rem; }
 .record-report-bar {
+  position:sticky; top:.5rem; z-index:2; box-shadow:var(--lift);
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: .5rem 1rem; margin-bottom: .75rem; padding: .5rem .75rem;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--panel-radius);
@@ -74,8 +75,7 @@
 .report-metadata-table th, .report-metadata-table td,
 .report-score-table th, .report-score-table td,
 .report-detail-table th, .report-detail-table td { padding: .48em .7em; }
-.report-metadata-table th:nth-child(1) { width: 30%; }
-.report-metadata-table th:nth-child(2) { width: 27%; }
+.report-metadata-table th { width:25%; }
 .report-score-table { margin-top: .75em; }
 .report-score-table th:first-child { width: 48%; }
 .report-score-table td { font-variant-numeric: tabular-nums; }
@@ -100,7 +100,22 @@
   .record-check { width: 2.75rem; min-height: 2.75rem; }
 }
 
-@page { size: A4; margin: 13mm; }
+@media screen and (max-width:43rem) {
+  .record-report-bar {
+    position:fixed; inset:auto 0 0; margin:0; padding:.5rem .8rem calc(.5rem + env(safe-area-inset-bottom));
+    gap:.25rem .5rem; border-radius:0;
+  }
+  .record-report-bar .report-actions { margin-left:auto; gap:.125rem; }
+  .record-report-bar .button { font-size:.8125rem; padding-inline:.5rem; }
+  .report-metadata-table { font-size:.82em; }
+  .report-metadata-table td, .report-metadata-table th { padding:.35em; }
+}
+@page {
+  size:A4;
+  margin:13mm;
+  @bottom-right { content:counter(page) " / " counter(pages); font:9pt Arial; color:#42576c; }
+  @bottom-left { content:"Cisco PSIRT"; font:9pt Arial; color:#42576c; }
+}
 @media print {
   body.printing-report { background: #fff; }
   body.printing-report > :not(#report-print) { display: none !important; }
@@ -108,6 +123,12 @@
     display: block; padding: 0; font-size: 10pt;
     print-color-adjust: exact; -webkit-print-color-adjust: exact;
   }
+  body.printing-report #report-print.compact-overview { font-size:9pt; }
+  .compact-overview .report-heading { margin-bottom:.4em; padding-bottom:.45em; }
+  .compact-overview .report-heading img { width:88px; height:auto; margin-bottom:.4em; }
+  .compact-overview .report-section { margin-top:.55em; }
+  .compact-overview .report-overview-table td { padding:.24em .35em; }
+  .report-detail-table thead { break-after:avoid; }
   .report-heading, .report-advisory-lead, .report-metadata-table, .report-kpis, .report-charts, .report-products,
   .report-table tr { break-inside: avoid; }
   .report-advisory-lead { break-after: avoid; }
