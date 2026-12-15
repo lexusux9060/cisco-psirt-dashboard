@@ -56,6 +56,7 @@
       <p id="schedule-warning" class="warning" hidden role="status">共用週報待更新。可先在此瀏覽器查核。 <a href="https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer">維運補跑 ↗</a></p>
       <div class="refresh-result" id="refresh-result" hidden>
         <p id="refresh-message" role="status" aria-atomic="true"></p>
+        <button class="button" type="button" id="show-changes" hidden>只看這次異動</button>
         <button class="button link-button" type="button" id="show-current" hidden>查看本週</button>
       </div>
       <div class="filters" id="filters" role="group" aria-label="公告篩選" inert>
@@ -79,26 +80,37 @@
         <div class="skeleton-panels"><i></i><i></i></div>
       </div>
       <div id="dashboard" hidden>
-        <div class="section-heading">
-          <div>
-            <h2 id="total"></h2>
-            <p id="period"></p>
+        <section class="scope" aria-label="統計範圍">
+          <div class="period-line"><h2 id="period"></h2><p id="change-counts"></p></div>
+          <div class="scope-flow">
+            <div><span id="base-label">全級別</span><strong id="grade-scope"></strong></div>
+            <div><span id="match-label">符合篩選</span><strong id="total"></strong></div>
+            <div><span id="detail-label">明細顯示</span><strong id="detail-total"></strong></div>
+            <button class="button jump" type="button" id="jump">查看明細 ↓</button>
           </div>
-          <a class="button jump" href="#records-title" id="jump"></a>
-        </div>
-        <div class="grade-heading"><h2>影響等級</h2><span id="grade-scope"></span></div>
+        </section>
         <div id="metrics" class="metrics" role="group" aria-label="全級別分布，可篩選影響等級"></div>
-        <div class="workspace">
-          <section class="records" aria-labelledby="records-title">
+        <div class="pane-switch" id="pane-switch">
+          <div role="group" aria-label="切換檢視">
+            <button type="button" aria-controls="record-pane" aria-pressed="true" id="pane-list">明細</button>
+            <button type="button" aria-controls="insights" aria-pressed="false" id="pane-charts">分析</button>
+          </div>
+          <span id="pane-context"></span>
+        </div>
+        <div class="workspace" id="workspace" data-pane="list">
+          <section class="records" id="record-pane" aria-labelledby="records-title">
             <div class="records-tools">
               <h2 id="records-title" tabindex="-1">公告明細</h2>
               <label class="control search"><span class="sr">搜尋明細</span><input type="search" id="search" placeholder="搜尋標題、公告 ID、產品或 CVE"></label>
               <label class="control sort"><span class="sr">排序</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="updated">依更新時間</option></select></span></label>
             </div>
+            <div class="detail-limits" id="detail-limits" hidden>
+              <button type="button" class="button" id="remove-date"></button>
+              <button type="button" class="button link-button" id="back-trend">返回趨勢圖</button>
+            </div>
             <div class="list-meta">
               <label class="select-page"><input type="checkbox" id="select-page">全選本頁</label>
               <p id="record-count" role="status"></p>
-              <a href="#insights" id="jump-insights">趨勢與產品 ↓</a>
             </div>
             <div class="record-report-bar" id="selection-bar" hidden>
               <p id="report-selection" role="status"></p>
@@ -115,6 +127,11 @@
               <summary>公告趨勢</summary>
               <p class="caption" id="trend-unit"></p>
               <div class="plot" id="plot"></div>
+              <div id="trend-picker">
+                <label class="control"><span class="sr">選擇趨勢區間</span><span class="select-wrap"><select id="trend-period"></select></span></label>
+                <button type="button" class="button" id="drill" disabled>查看明細</button>
+              </div>
+              <p id="trend-note" class="caption" role="status"></p>
             </details>
             <details open class="surface panel products" id="product-panel">
               <summary>受影響產品</summary>
@@ -143,6 +160,17 @@
       <div class="report-actions"><button class="button" value="cancel">取消</button><button class="button primary" value="save">儲存並套用</button></div>
     </form>
   </dialog>
+  <dialog class="chooser" id="changes-dialog" aria-labelledby="changes-title">
+    <div class="changes-head">
+      <h2 id="changes-title">這次異動</h2>
+      <form method="dialog"><button class="button" autofocus>關閉</button></form>
+    </div>
+    <p id="changes-note" class="caption"></p>
+    <div id="changes-list"></div>
+    <div class="report-actions">
+      <button class="button" id="changes-review" type="button" disabled>檢視已選</button>
+    </div>
+  </dialog>
   <dialog class="chooser" id="selection-dialog" aria-labelledby="selected-title">
     <h2 id="selected-title">已選公告</h2>
     <p id="selection-note" class="caption"></p>
@@ -167,6 +195,7 @@
         <button type="button" class="button primary" id="save-report" disabled>另存為 PDF</button>
       </div>
     </div>
+    <div id="report-status" hidden></div>
     <div class="report-paper" id="report-content"></div>
   </dialog>
   <div class="report-paper" id="report-print"></div>
