@@ -74,7 +74,6 @@ function beginReport(title, line) {
   reportDialog.showModal();
   reportDialog.scrollTop = 0;
 }
-document.getElementById('close-report').addEventListener('click',()=>reportDialog.close());
 saveButton.addEventListener('click',()=>{
   const priorTitle = document.title;
   printSurface.classList.toggle('compact-overview', reportContent.classList.contains('compact-overview'));

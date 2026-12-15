@@ -63,7 +63,7 @@ jobs:
         with:
           node-version: '24'
       - name: 驗證週報與產品分類
-        run: node --test test/weekly.test.mjs
+        run: node --test
       - uses: actions/configure-pages@v5
       - name: 讀取 Cisco 並建置
         run: node build-pages.mjs

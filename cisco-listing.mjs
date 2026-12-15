@@ -1,4 +1,4 @@
-import { SIR, advisorySources, advisoryUrl, canonicalProducts, tagsFor, toAdvisory } from './catalog.mjs';
+import { SIR, advisorySources, advisoryUrl, canonicalProducts, ciscoTimeoutMs, matchesRevision, tagsFor, toAdvisory } from './catalog.mjs';
 
 const CISCO_LISTING = 'https://sec.cloudapps.cisco.com/security/center/publicationService.x';
 const LISTING_PAGE_SIZE = 100;
@@ -25,7 +25,7 @@ function readListingRow(item) {
     published: new Date(first).toISOString(),
     modified: new Date(last).toISOString(),
     url: advisoryUrl(id),
-    cves: [...new Set(String(item.cve ?? '').match(/\bCVE-\d{4}-\d{4,}\b/gi) ?? [])].map(cve => cve.toUpperCase())
+    cves: [...new Set(String(item.cve ?? '').toUpperCase().match(/\bCVE-\d{4}-\d{4,}\b/g) ?? [])]
   };
 }
 
@@ -38,6 +38,8 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
     : checkpoint - 7 * UTC_DAY;
   if (!Number.isFinite(cutoff)) throw new Error('Cisco reporting period is missing');
   const recent = new Map();
+  let previousTime;
+  let expectedCount;
   const maximumPages = backfill ? 8 : 3;
   for (let offset = 0; offset < maximumPages * LISTING_PAGE_SIZE; offset += LISTING_PAGE_SIZE) {
     const url = new URL(CISCO_LISTING);
@@ -47,7 +49,7 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
     const response = await fetcher(url.href, {
       credentials: 'omit',
       cache: 'no-store',
-      signal: AbortSignal.timeout(6500)
+      signal: AbortSignal.timeout(ciscoTimeoutMs)
     });
     if (!response.ok) throw new Error('Cisco listing HTTP ' + response.status);
     const body = await response.json();
@@ -55,16 +57,25 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
       throw new Error('Cisco listing returned an unexpected page');
     }
     const rows = body.map(readListingRow);
-    if (rows.some((row, index) => index > 0 && row.modified > rows[index - 1].modified)) {
-      throw new Error('Cisco listing was not sorted by revision time');
-    }
     for (const row of rows) {
+      if (previousTime && row.modified > previousTime) throw new Error('Cisco listing was not sorted by revision time');
+      previousTime = row.modified;
       if (Date.parse(row.modified) < cutoff) continue;
       const key = row.id.toLowerCase();
-      if (row.modified >= (recent.get(key)?.modified ?? '')) recent.set(key, row);
+      if (recent.has(key)) throw new Error('Cisco listing has overlapping results');
+      recent.set(key, row);
     }
-    const total = Number(body[0]?.totalCount);
-    if (Date.parse(rows.at(-1).modified) < cutoff || (Number.isSafeInteger(total) && offset + body.length >= total)) {
+    // A missing count cannot establish completeness on a short page.
+    const raw = body[0].totalCount;
+    const count = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    const consumed = offset + body.length;
+    if (Number.isSafeInteger(count) && count > 0) {
+      if (count < consumed || (expectedCount !== undefined && count !== expectedCount)) {
+        throw new Error('Cisco listing count changed during pagination');
+      }
+      expectedCount = count;
+    }
+    if (Date.parse(previousTime) < cutoff || consumed === expectedCount) {
       return { rows: [...recent.values()], cutoff, checkedAt: new Date().toISOString() };
     }
     if (body.length < LISTING_PAGE_SIZE) throw new Error('Cisco listing did not cover the requested period');
@@ -120,6 +131,32 @@ export function normalizeReport(report) {
     }
   }
   return { ...report, rows: [...rows.values()] };
+}
+
+// Validate shared and browser snapshots separately, before changing UI state.
+export function readSnapshot(report) {
+  const isTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
+  const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && isTime(value) &&
+    new Date(value).toISOString().slice(0, 10) === value;
+  const isList = value => Array.isArray(value) && value.every(item => typeof item === 'string');
+  if (!Array.isArray(report?.rows) || !report.rows.length ||
+      !isDay(report.coverageStart) || !isDay(report.revisionCoverageStart) ||
+      ![report.checkedAt, report.coveredThrough, report.revisionCoveredThrough].every(isTime) ||
+      Date.parse(report.revisionCoveredThrough) > Date.parse(report.checkedAt) ||
+      Date.parse(report.coveredThrough) > Date.parse(report.checkedAt)) {
+    throw new Error('Invalid snapshot coverage');
+  }
+  for (const row of report.rows) {
+    const modified = row?.modified ?? row?.published;
+    if (typeof row?.id !== 'string' || typeof row.title !== 'string' || !row.title.trim() ||
+        !isTime(row.published) || !isTime(modified) || Date.parse(modified) < Date.parse(row.published) ||
+        !isList(row.products) || !isList(row.cves) ||
+        !row.cves.every(cve => /^CVE-\d{4}-\d{4,}$/i.test(cve)) ||
+        !(row.impact === null || SIR.includes(row.impact))) {
+      throw new Error('Invalid snapshot record');
+    }
+  }
+  return normalizeReport(report);
 }
 
 function combineRows(report, listing) {
@@ -190,14 +227,10 @@ export function mergeCiscoListing(report, listing, productsById = new Map()) {
 async function fetchCiscoProductDetail(row, fetcher) {
   for (const source of advisorySources(row)) {
     try {
-      const response = await fetcher(source, { credentials: 'omit', signal: AbortSignal.timeout(5500) });
+      const response = await fetcher(source, { credentials: 'omit', signal: AbortSignal.timeout(ciscoTimeoutMs) });
       if (!response.ok) continue;
       const detail = toAdvisory(await response.json());
-      if (detail.id.toLowerCase() !== row.id.toLowerCase() ||
-          detail.published !== row.published ||
-          detail.productEvidence !== 'Cisco 受影響產品資料') continue;
-      // Cisco's publication service can supply sub-minute precision absent from CSAF.
-      if (Math.floor(detail.revision / 60000) === Math.floor(Date.parse(row.modified) / 60000)) return detail;
+      if (detail.productEvidence === 'Cisco 受影響產品資料' && matchesRevision(detail, row)) return detail;
     } catch {
       // Try the secondary Cisco index, then retain a pending entry for the next pass.
     }

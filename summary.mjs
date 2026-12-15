@@ -28,7 +28,8 @@ export function weeklyDue(now) {
 
 export function updatePending(snapshot, now) {
   const due = weeklyDue(now);
-  return now >= due && !(Date.parse(snapshot?.revisionCoveredThrough) >= due);
+  const latestDue = now < due ? due - 7 * dayMs : due;
+  return !(Date.parse(snapshot?.revisionCoveredThrough) >= latestDue);
 }
 
 export function inPeriod(rows, from, until) {
@@ -47,6 +48,7 @@ function matchQuery(row, query) {
   if (!query) return true;
   if (/^cve-\d{4}-\d{4,}$/i.test(query)) return row.cves.some(id => id.toLowerCase() === query);
   if (/^cisco-sa-.+-[a-z0-9]{8}$/i.test(query)) return row.id.toLowerCase() === query;
+  if (query.startsWith('cisco-sa-')) return row.id.toLowerCase().includes(query);
   return [row.title, row.id, row.impact, ...row.products, ...row.cves]
     .some(value => value && normalizeProductText(value).toLowerCase().includes(query));
 }
@@ -97,7 +99,8 @@ export function summarize(data, state, now = Date.now()) {
   const allGrades = rows.filter(byProduct).filter(byChange);
   const selected = allGrades.filter(byImpact);
   const prior = inPeriod(data.rows, previous, priorUntil).filter(byProduct).filter(byChange);
-  const query = normalizeProductText(state.query.trim()).toLowerCase();
+  const raw = state.query.trim().toLowerCase();
+  const query = raw.startsWith('cisco-sa-') ? raw : normalizeProductText(raw).toLowerCase();
   const matching = sortedRecords(selected.filter(row => matchQuery(row, query)), state.sort);
   const products = PRODUCTS.map(name => {
     const total = selected.filter(row => row.products.includes(name)).length;

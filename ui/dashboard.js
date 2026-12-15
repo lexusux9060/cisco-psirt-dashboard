@@ -1,7 +1,7 @@
 import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText } from './catalog.mjs';
-import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, normalizeReport } from './cisco-listing.mjs';
+import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot } from './cisco-listing.mjs';
 import { covered, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, weekStart } from './summary.mjs';
-import { openDashboardReport, openSelectedReport } from './reports.js';
+
 
 const byId = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -21,6 +21,23 @@ let plotGeneration = 0, dashboardGeneration = 0, hasRendered = false, refreshing
 
 let shared, local, view;
 let showAllProducts = false;
+let loadingReport = false;
+let pageRows = [];
+let dismissTooltip = () => {};
+
+async function withReports(open) {
+  // Native imports share one module instance even after several exports.
+  if (loadingReport) return;
+  loadingReport = true;
+  try {
+    const reports = await import('./reports.js');
+    await open(reports);
+  } catch {
+    refreshMessage('error', '無法開啟報告，請確認網路連線後重新載入。');
+  } finally {
+    loadingReport = false;
+  }
+}
 
 function initAppearance() {
   const control = byId('appearance');
@@ -29,7 +46,12 @@ function initAppearance() {
   const apply = value => {
     const theme = value === 'light' || value === 'dark' ? value : 'system';
     control.value = theme;
-    meta.content = theme === 'system' ? 'light dark' : theme;
+    const next = theme === 'system' ? 'light dark' : theme;
+    if (next === meta.content) return;
+    // Switch foreground and background together, including during hover.
+    document.documentElement.classList.add('changing-theme');
+    meta.content = next;
+    requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('changing-theme')));
   };
   apply(meta.content);
   control.addEventListener('change', () => {
@@ -159,6 +181,9 @@ function init() {
     byId('severity').add(new Option(name,name));
     const button=el('button','metric'), kpi=el('strong',null,'0'), delta=el('small');
     const label=el('span','metric-label');label.append(swatch(name),document.createTextNode(name));
+    if (name === 'Informational') {
+      label.lastChild.replaceWith(el('span','long-name',name), el('span','short-name','Info'));
+    }
     button.append(label,kpi,delta);connectChoice(button,()=>toggle('severity',name));
     byId('metrics').append(button);nodes.metrics.set(name,{button,kpi,delta});
     const arc=svg('circle',{cx:59,cy:59,r:43,pathLength:100,stroke:ink(name),'stroke-dasharray':'0 100',transform:'rotate(-90 59 59)'});
@@ -190,11 +215,42 @@ function init() {
   document.querySelectorAll('[data-range]').forEach(button => {
     button.addEventListener('click', () => setFilter('days', Number(button.dataset.range)));
   });
-  byId('reset').addEventListener('click', () => {
-    Object.assign(state, {days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'risk', page:0});
-    byId('search').value = '';
-    render();
+  // Keep keyboard navigation in the same order as the visible controls.
+  const filterToggle = byId('filter-toggle');
+  let mobileLayout;
+  const arrangeControls = () => {
+    const narrow = getComputedStyle(filterToggle).display !== 'none';
+    if (narrow === mobileLayout) return;
+    mobileLayout = narrow;
+    const sort = byId('sort').closest('label');
+    const search = byId('search').closest('label');
+    const extra = byId('more-filters');
+    const reset = byId('reset');
+    if (narrow) {
+      search.before(sort);
+      extra.before(reset);
+    } else {
+      search.after(sort);
+      extra.after(reset);
+    }
+  };
+  arrangeControls();
+  new ResizeObserver(arrangeControls).observe(filterToggle);
+  filterToggle.addEventListener('click', () => {
+    const expanded = filterToggle.getAttribute('aria-expanded') !== 'true';
+    filterToggle.setAttribute('aria-expanded', String(expanded));
+    filterToggle.textContent = expanded ? '收合' : '篩選';
   });
+  byId('select-page').addEventListener('change', event => {
+    for (const row of pageRows) {
+      const key = row.id.toLowerCase();
+      if (!event.target.checked) reportSelection.delete(key);
+      else if (!reportSelection.has(key)) reportSelection.set(key, {from:view.from, until:view.until});
+    }
+    for (const check of byId('records').querySelectorAll('input')) check.checked = event.target.checked;
+    renderReportSelection();
+  });
+  byId('reset').addEventListener('click', resetFilters);
   byId('show-products').addEventListener('click', () => {
     showAllProducts = !showAllProducts;
     renderProducts();
@@ -207,20 +263,68 @@ function init() {
     byId('trend-panel').open = true;
     byId('product-panel').open = true;
   });
+  byId('trend-panel').addEventListener('toggle', event => {
+    if (!event.target.open) {
+      dismissTooltip();
+      cancelAnimationFrame(trendFrame);
+    } else {
+      trendValues = null;
+      trendWidth = 0;
+      plotTrend(view.from, view.until, view.selected);
+    }
+  });
+  for (const [panel, selector] of [['product-panel','.track i'], ['mix-panel','.ring circle[pathLength]']]) {
+    byId(panel).addEventListener('toggle', event => {
+      if (!event.target.open || reducedMotion.matches) return;
+      const start = panel === 'mix-panel' ? {strokeDasharray:'0 100'} : {transform:'scaleX(0)'};
+      const visible = [...event.target.querySelectorAll(selector)].filter(node => !node.closest('[hidden]'));
+      visible.forEach((node, index) => {
+        node.getAnimations().forEach(animation => animation.cancel());
+        node.animate([start, {}], {duration:500, delay:index * 32, easing:'ease-out', fill:'backwards'});
+      });
+    });
+  }
+  window.addEventListener('scroll', () => dismissTooltip(), {passive:true});
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') dismissTooltip(); });
   new ResizeObserver(([entry]) => {
     if (!hasRendered || !entry.contentRect.width || Math.abs(entry.contentRect.width - trendWidth) < 2) return;
-    plotTrend(view.from,view.until,view.selected,true);
+    plotTrend(view.from,view.until,view.selected,true,entry.contentRect.width);
   }).observe(byId('plot'));
 }
 
+function resetFilters() {
+  Object.assign(state, {days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'risk', page:0});
+  byId('search').value = '';
+  render();
+}
+
+function renderActiveFilters() {
+  const container = byId('active-filters');
+  container.replaceChildren();
+  for (const key of ['product','severity','change']) {
+    if (!state[key]) continue;
+    const label = state[key] === 'watched' ? '我的關注' : state[key];
+    const button = el('button', 'button', label + ' ×');
+    button.type = 'button';
+    button.setAttribute('aria-label', '移除篩選 ' + label);
+    button.addEventListener('click', () => {
+      setFilter(key, '');
+      byId('filter-toggle').focus();
+    });
+    container.append(button);
+  }
+}
+
 function renderProducts() {
+  const grid = byId('products');
+  const focused = grid.contains(document.activeElement) ? document.activeElement : null;
   const max = Math.max(1, view.products[0].total);
   const generation = dashboardGeneration;
   view.products.forEach(({name,total,display}, index) => {
     const p = nodes.products.get(name);
     p.button.setAttribute('aria-pressed', state.product === name);
-    p.button.hidden = !showAllProducts && (index >= 5 || total === 0);
-    p.button.style.order = index;
+    p.button.hidden = state.product !== name && !showAllProducts && (index >= 5 || total === 0);
+    if (grid.children[index] !== p.button) grid.insertBefore(p.button, grid.children[index]);
     p.amount.textContent = display;
     p.bar.style.transitionDelay = hasRendered || reducedMotion.matches ? '0ms' : index * 25 + 'ms';
     const setBar = () => {
@@ -229,6 +333,7 @@ function renderProducts() {
     if (!hasRendered && !reducedMotion.matches) requestAnimationFrame(() => requestAnimationFrame(setBar));
     else setBar();
   });
+  if (focused) (focused.hidden ? byId('show-products') : focused).focus({preventScroll:true});
   const button = byId('show-products');
   button.textContent = showAllProducts ? '收合產品清單' : '顯示全部 ' + products.length + ' 個平台';
   button.setAttribute('aria-expanded', showAllProducts);
@@ -251,6 +356,7 @@ function render(quiet = false) {
   const {from,until,selected,complete,unknown,allCount} = view;
   for (const name of ['week','product','severity','change','sort']) byId(name).value = state[name];
   document.querySelectorAll('[data-range]').forEach(button => button.setAttribute('aria-pressed', state.days === Number(button.dataset.range)));
+  renderActiveFilters();
   const total = displayCount(selected.length, complete);
   const overview = (complete ? '符合 ' : '已核對 ') + total + ' 則';
   const summary = '首次發布 ' + displayCount(view.first,complete) + '　修訂 ' + displayCount(view.revised,complete);
@@ -268,8 +374,9 @@ function render(quiet = false) {
     const m = nodes.metrics.get(name), r = nodes.ring.get(name);
     const displayed = display === '—' ? null : n;
     m.button.setAttribute('aria-pressed',state.severity===name);
-    m.button.setAttribute('aria-label',name+' '+(displayed===null?'未確認':display+' 則')+'，篩選公告');
-    m.delta.textContent = delta;
+    m.button.setAttribute('aria-label',name+' '+(displayed===null?'未確認':display+' 則')+'，'+delta+'，篩選公告');
+    const short = delta === '與前期持平' ? '持平' : delta === '前期資料待核對' ? '待核對' : delta.replace('較前期 ', '');
+    m.delta.replaceChildren(el('span','long-name',delta),el('span','short-name',short));
     countTo(m.kpi,displayed,!hasRendered);
     const share=classified?n/classified*100:0;
     r.arc.style.strokeDashoffset=String(-rotation);
@@ -289,7 +396,7 @@ function render(quiet = false) {
   if (!quiet) byId('announce').textContent = overview;
   hasRendered = true;
 }
-function plotTrend(from,until,rows,resizing = false) {
+function plotTrend(from,until,rows,resizing = false, measuredWidth) {
   const step=state.days===7?1:7;
   byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
   const bins=[];
@@ -300,8 +407,10 @@ function plotTrend(from,until,rows,resizing = false) {
   }
   const generation=++plotGeneration;
   cancelAnimationFrame(trendFrame);
+  trendFrame = 0;
   const plot=byId('plot');
-  trendWidth=Math.max(260,plot.clientWidth || 600);
+  // ResizeObserver supplies fresh dimensions. Avoid forcing layout on each filter change.
+  trendWidth = Math.max(260, measuredWidth || trendWidth || plot.clientWidth || 600);
   const compact=trendWidth<460;
   const L=31,R=trendWidth-20,T=16,B=compact?146:184;
   const frame=svg('svg',{viewBox:'0 0 '+trendWidth+' '+(B+25),role:'group','aria-label':'公告發布與更新趨勢，可用方向鍵查看各點'});
@@ -324,7 +433,14 @@ function plotTrend(from,until,rows,resizing = false) {
   const tip=byId('tooltip');tip.hidden=true;
   const hide=()=>{guides.setAttribute('visibility','hidden');tip.hidden=true;};
   function show(i,event,hit){
-    const b=bins[i], xx=x(i), yy=y(trendValues?.[i] ?? b.n), bounds=hit.getBoundingClientRect();
+    if (trendFrame) {
+      cancelAnimationFrame(trendFrame);
+      trendFrame = 0;
+      rect.setAttribute('width', R-L+12);
+      draw(target);
+      trendValues = target;
+    }
+    const b=bins[i], xx=x(i), yy=y(b.n), bounds=hit.getBoundingClientRect();
     for(const [node,attrs] of [[vx,{x1:xx,x2:xx,y1:T,y2:B}],[hy,{x1:L,x2:R,y1:yy,y2:yy}],[marker,{cx:xx,cy:yy}]])Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
     guides.setAttribute('visibility','visible');marker.setAttribute('visibility',b.known||b.n?'visible':'hidden');
     tip.textContent=(step===1?dateFmt.format(b.start):shortRange(b.start,b.end))+' · '+(b.known?b.n+' 則':b.n?b.n+' 則已核對':'資料待核對');
@@ -333,6 +449,7 @@ function plotTrend(from,until,rows,resizing = false) {
     tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,left+13))+'px';
     tip.style.top=Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,top+12))+'px';
   }
+  dismissTooltip = hide;
   const previousFocus=plot.contains(document.activeElement)?Number(document.activeElement.getAttribute('data-point')):null;
   const hits=[];
   const stride=Math.max(1,Math.ceil(bins.length/(compact?7:10)));
@@ -386,7 +503,7 @@ function plotTrend(from,until,rows,resizing = false) {
   plot.replaceChildren(frame);
   trendValues=target;
   if(previousFocus!==null)activate(Math.min(hits.length-1,Math.max(0,previousFocus)));
-  if(!resizing&&!reducedMotion.matches&&(!hadTrend||old.some((n,i)=>n!==target[i]))){
+  if(previousFocus===null&&byId('trend-panel').open&&!resizing&&!reducedMotion.matches&&(!hadTrend||old.some((n,i)=>n!==target[i]))){
     if(!hadTrend)rect.setAttribute('width',0);
     draw(old);trendValues=old;
     let begin;
@@ -395,7 +512,7 @@ function plotTrend(from,until,rows,resizing = false) {
       begin??=now;const t=Math.min(1,(now-begin)/(hadTrend?440:680)), eased=1-(1-t)**3;
       if(!hadTrend)rect.setAttribute('width',(R-L+12)*eased);
       trendValues=target.map((n,i)=>old[i]+(n-old[i])*eased);draw(trendValues);
-      if(t<1)trendFrame=requestAnimationFrame(animate);
+      trendFrame=t<1 ? requestAnimationFrame(animate) : 0;
     }
     trendFrame=requestAnimationFrame(animate);
   } else draw(target);
@@ -422,7 +539,12 @@ function selectionRows() {
 
 function renderReportSelection() {
   const count = reportSelection.size;
-  const outside = selectionRows().filter(row => !row.visible).length;
+  const selectedHere = pageRows.filter(row => reportSelection.has(row.id.toLowerCase())).length;
+  const all = byId('select-page');
+  all.disabled = !pageRows.length;
+  all.checked = pageRows.length > 0 && selectedHere === pageRows.length;
+  all.indeterminate = selectedHere > 0 && !all.checked;
+  const outside = count ? selectionRows().filter(row => !row.visible).length : 0;
   const text = '已選 ' + count + ' 則' + (outside ? ' · 條件外 ' + outside + ' 則' : '');
   byId('report-selection').textContent = text;
   byId('selection-bar').hidden = !count;
@@ -463,7 +585,7 @@ function exportSelection(onlyVisible) {
   const items = selectionRows().filter(item => !onlyVisible || item.visible);
   if (!items.length) return;
   byId('selection-dialog').close();
-  openSelectedReport(items);
+  withReports(reports => reports.openSelectedReport(items));
 }
 
 function createRecord(row) {
@@ -517,12 +639,27 @@ function renderRecords() {
   const pages = Math.max(1,Math.ceil(sorted.length / pageSize));
   state.page = Math.max(0,Math.min(pages - 1,state.page));
   const list = byId('records');
-  const pageRows = sorted.slice(state.page * pageSize,(state.page + 1) * pageSize);
+  pageRows = sorted.slice(state.page * pageSize,(state.page + 1) * pageSize);
   list.replaceChildren(...pageRows.map(createRecord));
   if (!sorted.length) {
     let message = view.complete ? '所選條件沒有發布或更新的公告。' : '這段期間的資料仍待核對。';
     if (state.query.trim() && view.complete) message = '找不到符合搜尋條件的公告。';
-    list.append(el('p','empty',message));
+    const empty = el('div','empty',message);
+    const clearQuery = Boolean(state.query.trim());
+    const reset = el('button','button link-button', clearQuery ? '清除搜尋' : '重設篩選');
+    reset.type = 'button';
+    reset.addEventListener('click', () => {
+      if (clearQuery) {
+        byId('search').value = '';
+        setFilter('query', '');
+        byId('search').focus();
+      } else {
+        resetFilters();
+        byId('records-title').focus();
+      }
+    });
+    empty.append(reset);
+    list.append(empty);
   }
   const result = displayCount(sorted.length, view.complete) + ' 則';
   byId('record-count').textContent = (state.severity || '全部級別') + ' · ' + result +
@@ -535,7 +672,7 @@ function renderRecords() {
   renderReportSelection();
 }
 
-function dashboardReport() {
+function dashboardReport({openDashboardReport}) {
   const { from, until, selected, complete, unknown } = view;
   plotTrend(from,until,selected,true);
   const trend = byId('plot').querySelector('svg').cloneNode(true);
@@ -563,10 +700,6 @@ function showFreshness() {
 }
 
 function displayReport(report) {
-  if (!Array.isArray(report.rows) || !Number.isFinite(Date.parse(report.coveredThrough)) ||
-      !Number.isFinite(isoStart(report.coverageStart)) || !Number.isFinite(Date.parse(report.checkedAt))) {
-    throw new Error('Invalid data');
-  }
   const first = !data;
   data = report;
   const available = new Set(report.rows.map(row => row.id.toLowerCase()));
@@ -583,9 +716,9 @@ function displayReport(report) {
 
 function readRefreshCache() {
   try {
-    const report=JSON.parse(localStorage.getItem(refreshCacheKey));
-    if (Array.isArray(report?.rows) && Number.isFinite(Date.parse(report.revisionCoveredThrough)) &&
-        Number.isFinite(isoStart(report.coverageStart))) return normalizeReport(report);
+    const saved = readSnapshot(JSON.parse(localStorage.getItem(refreshCacheKey)));
+    // A fast client clock must not pin a stale cache above future shared data.
+    if (Date.parse(saved.checkedAt) <= Date.now() + 5 * 60000) return saved;
   } catch {}
   return null;
 }
@@ -593,15 +726,42 @@ async function loadSnapshot() {
   const response=await fetch('./data/advisories.json',{cache:'no-cache',signal:AbortSignal.timeout(15000)});
   if (!response.ok) throw new Error('Report snapshot unavailable');
   const report=await response.json();
-  return {...normalizeReport(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
+  return {...readSnapshot(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
 }
 function refreshMessage(state, message, canShowWeek = false) {
   const result=byId('refresh-result');
+  byId('revision-moves')?.remove();
   result.hidden=false;
   result.dataset.state=state;
   byId('show-current').hidden=!canShowWeek;
   byId('refresh-message').textContent=message;
 }
+function showRevisionMoves(previousRows, previousPeriod) {
+  if (!previousPeriod) return;
+  const {from, until} = previousPeriod;
+  const moved = data.rows.filter(row => {
+    const prior = previousRows.get(row.id.toLowerCase());
+    return prior && prior.modified !== row.modified &&
+      advisoryActivityInRange(prior, from, until) !== null &&
+      advisoryActivityInRange(row, from, until) === null;
+  });
+  if (!moved.length) return;
+  const details = el('details');
+  details.id = 'revision-moves';
+  details.append(el('summary', null, shortRange(from, until) + ' 有 ' + moved.length + ' 則公告因再次修訂移出統計'));
+  for (const row of moved) {
+    const link = el('a', null, row.id);
+    link.href = row.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const previous = previousRows.get(row.id.toLowerCase());
+    const line = el('p');
+    line.append(link, '　最後更新 ' + localKey(Date.parse(previous.modified)) + ' → ' + localKey(Date.parse(row.modified)));
+    details.append(line);
+  }
+  byId('refresh-result').append(details);
+}
+
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
   if(refreshing)return;
@@ -617,7 +777,8 @@ async function refreshNow() {
     const listing=await fetchCiscoListing(baseline);
     const details=await fetchCiscoProductDetails(baseline,listing);
     const result=mergeCiscoListing(baseline,listing,details);
-    local = result.report;
+    const previousPeriod = view;
+    local = readSnapshot(result.report);
     displayReport(local);
     try { localStorage.setItem(refreshCacheKey,JSON.stringify(result.report)); } catch {}
     const now=Date.now(), week=weekStart(now);
@@ -631,6 +792,7 @@ async function refreshNow() {
       : '沒有新增或修訂公告。';
     refreshMessage('success','已向 Cisco 查核並更新此瀏覽器。'+changes,
       newThisWeek&&state.week!==byId('week').options[0].value);
+    showRevisionMoves(priorRows, previousPeriod);
   } catch {
     refreshMessage('error',data?'目前無法向 Cisco 查詢，已保留上次資料。請稍後再試。':'暫時無法讀取公告。請再按一次「立即更新」。');
   } finally {
@@ -644,9 +806,8 @@ async function start(){
   initAppearance();
   const button=byId('refresh');
   button.addEventListener('click',refreshNow);
-  byId('export-dashboard').addEventListener('click',dashboardReport);
+  byId('export-dashboard').addEventListener('click', () => withReports(dashboardReport));
   byId('review-selection').addEventListener('click', showSelection);
-  byId('selection-close').addEventListener('click', () => byId('selection-dialog').close());
   byId('export-selected').addEventListener('click', () => {
     if (selectionRows().some(item => !item.visible)) showSelection();
     else exportSelection(false);
@@ -678,7 +839,8 @@ async function start(){
       });
       local.stale = Date.now() - Date.parse(local.checkedAt) > 8 * dayMs;
     }
-    displayReport(newer ? local : shared);
+    if (!newer) local = null;
+    displayReport(local ?? shared);
   } catch {
     if (local) {
       local.stale = true;
@@ -692,9 +854,11 @@ async function start(){
     button.disabled = false;
   }
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && data) {
+    if (document.hidden || !data) return;
+    const now = Date.now();
+    showFreshness();
+    if (byId('week').options[0].value !== localKey(weekStart(now))) {
       setWeeks();
-      showFreshness();
       render(true);
     }
   });

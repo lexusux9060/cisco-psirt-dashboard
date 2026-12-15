@@ -1,3 +1,5 @@
+// Interactive requests share the same time limit as the Pages build.
+export const ciscoTimeoutMs = 12000;
 export const CSAF = 'https://www.cisco.com/.well-known/csaf/';
 const advisoryBase = 'https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/';
 const productRules = [
@@ -25,7 +27,8 @@ export function canonicalProducts(names) {
 }
 
 export function tagsFor(text) {
-  return productRules.filter(([,rule])=>rule.test(normalizeProductText(text))).map(([label])=>label);
+  const normalized = normalizeProductText(text);
+  return productRules.filter(([, rule]) => rule.test(normalized)).map(([label]) => label);
 }
 export function advisoryUrl(id) {
   if(!/^cisco-sa-[a-z\d.-]+$/i.test(id))throw new Error('Invalid advisory ID');
@@ -83,4 +86,12 @@ export function advisorySources(row) {
   const year = new Date(row.published).getUTCFullYear();
   return [advisoryUrl(row.id) + '/csaf/' + row.id + '.json',
     CSAF + year + '/' + row.id.toLowerCase() + '.json'];
+}
+
+// Cisco's listing may contain seconds omitted by CSAF. Both product labels
+// and report text must describe the same revision as the selected row.
+export function matchesRevision(detail, row) {
+  return detail.id.toLowerCase() === row.id.toLowerCase() &&
+    detail.published === row.published && Number.isFinite(detail.revision) &&
+    Math.floor(detail.revision / 60000) === Math.floor(Date.parse(row.modified) / 60000);
 }
