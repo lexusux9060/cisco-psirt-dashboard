@@ -18,6 +18,7 @@ const detailFields = [
 ];
 const taipei = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',dateStyle:'short',timeStyle:'short'});
 const formatDate = value => value && Number.isFinite(Date.parse(value)) ? taipei.format(Date.parse(value)) : '未提供';
+const statusBox = document.getElementById('report-status');
 let reportTitle;
 let selectedReport;
 
@@ -57,6 +58,8 @@ function reportSection(title, content, className = 'report-section') {
 }
 function beginReport(title, line) {
   reportTitle = title;
+  statusBox.hidden = true;
+  statusBox.replaceChildren();
   reportContent.classList.remove('compact-overview');
   selectedReport = null;
   previewTitle.textContent = title;
@@ -138,6 +141,8 @@ export function openDashboardReport(report) {
   if (report.rows.length <= 5) reportContent.classList.add('compact-overview');
   const settings = '篩選 ' + report.filters.join(' · ') + '　' + report.source + ' ' + (report.checkedAt || '未提供');
   reportContent.append(node('p',settings,'report-muted'));
+  reportContent.append(node('p','全級別 ' + report.allCount + ' 則　符合篩選 ' + report.total +
+    '　明細顯示 ' + report.detailCount + ' 則','report-muted'));
   if (report.warning) reportContent.append(node('p',report.warning,'report-notice'));
   const metrics = node('div',undefined,'report-kpis');
   for (const entry of report.impact) {
@@ -158,8 +163,9 @@ export function openDashboardReport(report) {
     products.append(item);
   }
   const advisoryList = node('div');
-  advisoryList.append(node('p',report.rows.length + ' 則明細' +
-    (report.query?' · 搜尋「'+report.query+'」僅套用於明細':''),'report-muted'));
+  const limits = [report.detailDate, report.query ? '搜尋「'+report.query+'」' : ''].filter(Boolean);
+  advisoryList.append(node('p',report.detailCount + ' 則明細' +
+    (limits.length ? ' · ' + limits.join(' · ') + '僅套用於明細' : ''),'report-muted'));
   if (report.rows.length) {
     const rows = report.rows.map(row => {
       const title = node('div');
@@ -267,6 +273,62 @@ async function localize(groups, dictionary, machine = false) {
   }));
 }
 
+// This navigation lives outside the print surface. A notice may have both machine
+// translation and English text, so count notices once per applicable category.
+function renderReportStatus(view, sections) {
+  const categories = new Map(['繁中','含機器翻譯','保留原文','待查核'].map(label=>[label,[]]));
+  sections.forEach((group,index)=>{
+    const entries = Object.values(group).flat();
+    if (!view.details[index] || !entries.length) {
+      categories.get('待查核').push(index);
+      return;
+    }
+    const machine = entries.some(entry=>entry.machine);
+    const original = entries.some(entry=>entry.lang==='en');
+    if (machine) categories.get('含機器翻譯').push(index);
+    if (original || entries.every(entry=>entry.lang==='zxx')) categories.get('保留原文').push(index);
+    if (!machine && !original && entries.some(entry=>entry.lang==='zh-Hant')) categories.get('繁中').push(index);
+  });
+  const summary = node('div',undefined,'status-buttons');
+  const links = node('div',undefined,'status-links');
+  const articles = reportContent.querySelectorAll('article');
+  const jump = index => {
+    const heading = articles[index].querySelector('h3');
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+    const toolbar = reportDialog.querySelector('.report-toolbar');
+    const top = getComputedStyle(toolbar).position === 'sticky' ? toolbar.getBoundingClientRect().bottom : reportDialog.getBoundingClientRect().top;
+    reportDialog.scrollTop += heading.getBoundingClientRect().top - top - 12;
+  };
+  summary.append(node('strong',view.rows.length+' 則公告'));
+  for (const [label,indices] of categories) {
+    if (!indices.length) continue;
+    const button = node('button',label+' '+indices.length,'button');
+    button.type = 'button';
+    if (indices.length > 1) button.setAttribute('aria-expanded','false');
+    button.addEventListener('click',()=>{
+      if (indices.length === 1) return jump(indices[0]);
+      const expand = button.getAttribute('aria-expanded') !== 'true';
+      for (const item of summary.querySelectorAll('[aria-expanded]')) item.setAttribute('aria-expanded','false');
+      links.replaceChildren();
+      if (!expand) return;
+      button.setAttribute('aria-expanded','true');
+      for (const index of indices) {
+        const entry = node('button', (index+1)+'　'+normalizeProductText(view.rows[index].title),'button link-button');
+        entry.type = 'button';
+        entry.addEventListener('click',()=>jump(index));
+        links.append(entry);
+      }
+    });
+    summary.append(button);
+  }
+  statusBox.replaceChildren(summary,links);
+  if ([...categories.values()].flat().length > view.rows.length) {
+    statusBox.append(node('p','同一則公告可能同時包含機器譯文與英文。','caption'));
+  }
+  statusBox.hidden = false;
+}
+
 function renderSelectedReport(view, message = '') {
   const sections = view.showTranslation ? view.translated : view.original;
   const content = [reportContent.firstElementChild];
@@ -284,6 +346,7 @@ function renderSelectedReport(view, message = '') {
   }
   content.push(...view.rows.map((row,index)=>selectedAdvisory(row,view.details[index],sections[index])));
   reportContent.replaceChildren(...content);
+  renderReportStatus(view, sections);
   translateButton.hidden = !translated;
   translateButton.disabled = false;
   translateButton.textContent = view.showTranslation ? '切回 Cisco 原文' : '顯示繁中';

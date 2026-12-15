@@ -76,6 +76,40 @@ function distribution(rows, prior, complete, priorComplete) {
   });
 }
 
+// Keep the parent's classification and activity date when opening a chart bucket.
+// Re-running inPeriod on each day would double-count a published and revised notice.
+export function trendBins(data, {from, until, selected}, days) {
+  const bins = [];
+  for (let start = from; start < until;) {
+    const end = Math.min(until, days === 7 ? start + dayMs : weekStart(start) + 7 * dayMs);
+    const matching = selected.filter(row => row.activity >= start && row.activity < end);
+    const first = matching.filter(row => row.change === '首次發布').length;
+    bins.push({start, end, n:matching.length, first, revised:matching.length-first, known:covered(data,start,end)});
+    start = end;
+  }
+  return bins;
+}
+
+export function refreshChanges(previous, rows, period) {
+  const changes = [];
+  for (const row of rows) {
+    const prior = previous.get(row.id.toLowerCase());
+    if (prior && prior.modified === row.modified) continue;
+    const moved = Boolean(prior && period &&
+      advisoryActivityInRange(prior, period.from, period.until) !== null &&
+      advisoryActivityInRange(row, period.from, period.until) === null);
+    changes.push({row, prior, moved});
+  }
+  return changes;
+}
+
+export function selectionCounts(selected, pageRows, matches) {
+  const count = rows => rows.filter(row => selected.has(row.id.toLowerCase())).length;
+  const page = count(pageRows);
+  const visible = count(matches);
+  return {page, other:visible-page, outside:selected.size-visible};
+}
+
 export function summarize(data, state, now = Date.now()) {
   const anchor = isoStart(state.week);
   const current = anchor === weekStart(now);
@@ -101,7 +135,9 @@ export function summarize(data, state, now = Date.now()) {
   const prior = inPeriod(data.rows, previous, priorUntil).filter(byProduct).filter(byChange);
   const raw = state.query.trim().toLowerCase();
   const query = raw.startsWith('cisco-sa-') ? raw : normalizeProductText(raw).toLowerCase();
-  const matching = sortedRecords(selected.filter(row => matchQuery(row, query)), state.sort);
+  const detail = state.detail;
+  const matching = sortedRecords(selected.filter(row =>
+    (!detail || (row.activity >= detail.start && row.activity < detail.end)) && matchQuery(row, query)), state.sort);
   const products = PRODUCTS.map(name => {
     const total = selected.filter(row => row.products.includes(name)).length;
     return { name, total, display: displayCount(total, complete) };
