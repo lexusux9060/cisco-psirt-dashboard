@@ -1,3 +1,4 @@
+import { languageCounts, lookupEntry, sourceEntries, translateEntry } from './report-translation.mjs';
 import { fetchAdvisoryReport } from './advisory-report.mjs';
 import { normalizeProductText } from './catalog.mjs';
 
@@ -6,11 +7,12 @@ const reportContent = document.getElementById('report-content');
 const printSurface = document.getElementById('report-print');
 const saveButton = document.getElementById('save-report');
 const translateButton = document.getElementById('translate-report');
+const completeButton = document.getElementById('complete-translation');
 const progress = document.getElementById('report-progress');
 const previewTitle = document.getElementById('report-preview-title');
 const saveHint = '在瀏覽器列印視窗選擇「另存為 PDF」。';
 const translationOptions = {sourceLanguage:'en',targetLanguage:'zh-Hant'};
-const translationUnavailable = '此瀏覽器無法載入繁中翻譯。可用支援本機翻譯的桌面 Chrome 開啟網站，或先匯出 Cisco 原文。';
+const translationUnavailable = '本機翻譯無法使用，未譯段落保留原文。';
 const detailFields = [
   ['summary','說明'], ['workarounds','Workarounds · 暫時因應措施'], ['fixedSoftware','Fixed Software · 修正版本']
 ];
@@ -61,6 +63,8 @@ function beginReport(title, line) {
   saveButton.disabled = true;
   translateButton.hidden = true;
   translateButton.disabled = true;
+  completeButton.hidden = true;
+  completeButton.disabled = true;
   translateButton.textContent = '翻譯成繁中';
   progress.textContent = '';
   const header = node('header',undefined,'report-heading');
@@ -193,25 +197,25 @@ function ciscoText(text, base) {
   return paragraph;
 }
 function officialSection(label, entries, row, unavailable) {
-  const cells = [];
-  if (entries?.length) {
-    for (const entry of entries) {
-      const paragraph = ciscoText(entry.text,row.url);
-      paragraph.lang = entry.lang;
-      const cell = node('div');
-      if (entry.failed) cell.append(node('small','保留 Cisco 原文','report-language'));
-      cell.append(paragraph);
-      cells.push([cell]);
+  const section = node('section', undefined, 'report-detail');
+  const {translated, pending} = languageCounts([{entries}]);
+  const language = !entries.length ? (unavailable ? '待查核' : '未提供') :
+    translated ? (pending ? '繁中與原文' : '繁中') : pending ? 'Cisco 原文' : '技術原文';
+  const heading = node('h4', label);
+  heading.append(node('small', language, 'report-locale'));
+  const body = node('div', undefined, 'report-detail-body');
+  for (const entry of entries) {
+    const paragraph = ciscoText(entry.text, row.url);
+    paragraph.lang = entry.lang;
+    if (entry.lang === 'en' && translated) {
+      paragraph.prepend(node('small','保留 Cisco 原文','report-language'));
     }
-  } else {
-    cells.push([node('p',unavailable?'暫時無法讀取 Cisco 資料。':'Cisco CSAF 未提供此欄。請參閱公告原文。','report-muted')]);
+    body.append(paragraph);
   }
-  const language = unavailable || !entries?.length ? '待補' :
-    entries.every(entry => entry.lang === 'zh-Hant') ? '繁中' :
-    entries.some(entry => entry.lang === 'zh-Hant') ? '繁中與原文' : 'Cisco 原文';
-  const heading = node('div', label + ' · ' + language);
-  heading.append(node('small', row.id, 'report-record-id'));
-  return table([heading],cells,'report-table report-detail-table');
+  if (!entries.length) body.append(node('p', unavailable ? '暫時無法讀取 Cisco 資料。' :
+    'Cisco CSAF 未提供此欄，請參閱公告原文。', 'report-muted'));
+  section.append(heading, body);
+  return section;
 }
 function selectedAdvisory(row, details, sections) {
   const article = node('article',undefined,'report-advisory');
@@ -239,111 +243,111 @@ function selectedAdvisory(row, details, sections) {
 }
 
 function sourceSections(details) {
-  return Object.fromEntries(detailFields.map(([key])=>[key,(details?.[key] ?? [])
-    .flatMap(text=>text.trim().split(/\r?\n[ \t]*\r?\n+/))
-    .filter(text=>text.trim())
-    .map(text=>({text,lang:'en'}))]));
+  return Object.fromEntries(detailFields.map(([key]) => [key, sourceEntries(details?.[key])]));
 }
 
-// Keep vendor links, version identifiers, issue IDs and code literals byte for byte.
-const technicalLiteral = /\["[^"\r\n]+"\]|https?:\/\/[^\s<>"\]]+|\x60[^\x60\r\n]+\x60|\b(?:CVE|CWE|CVSS)-[0-9][A-Za-z0-9-]*\b|\bCSC[a-z0-9]{6,}\b|\b(?:no\s+)?[a-z]+(?:-[a-z]+){2,}\b|\b\d+(?:\.\d+)*(?:\([0-9A-Za-z.]+\)[0-9A-Za-z]*)*[A-Za-z]?(?:-\d[A-Za-z0-9.]*)?(?=[^A-Za-z0-9]|$)/gi;
-async function translateEntry(entry, translator, signal) {
-  signal.throwIfAborted();
-  const literals = [];
-  const masked = entry.text.replace(technicalLiteral, value=>'ZXQ'+(literals.push(value)-1)+'QXZ');
-  if (!/[A-Za-z]{2,}/.test(masked.replace(/ZXQ\d+QXZ/g,''))) return entry;
+async function loadDictionary(path) {
   try {
-    if (Number.isFinite(translator.inputQuota) &&
-        await translator.measureInputUsage(masked,{signal}) > translator.inputQuota) {
-      return {...entry,failed:true};
-    }
-    const output = await translator.translate(masked,{signal});
-    const unprotected = output.replace(/ZXQ\s*\d+\s*QXZ/gi, '');
-    if (/https?:\/\/|\bCVE-\d|\b\d+\.\d+/.test(unprotected)) return {...entry,failed:true};
-    const restored = new Set();
-    let invalid = false;
-    const text = output.replace(/ZXQ\s*(\d+)\s*QXZ/gi,(tag,id)=>{
-      const index = Number(id);
-      if (index!==restored.size||index>=literals.length) {invalid=true;return tag;}
-      restored.add(index);
-      return literals[index];
-    });
-    if (invalid || /ZXQ\s*\d/i.test(text) || restored.size!==literals.length||!/\p{Script=Han}/u.test(text)) return {...entry,failed:true};
-    return {text,lang:'zh-Hant'};
-  } catch (error) {
-    if (signal.aborted) throw error;
-    return {...entry,failed:true};
-  }
+    const response = await fetch(path, {signal:AbortSignal.timeout(8000)});
+    if (response.ok) return await response.json();
+  } catch { /* The native translator and the original report remain available. */ }
+  return null;
 }
 
-function renderSelectedReport(view) {
-  const translated = view.showTranslation;
-  const sections = translated ? view.translated : view.original;
+async function localize(groups, dictionary, machine = false) {
+  return Promise.all(groups.map(async group => {
+    const sections = {};
+    for (const [key] of detailFields) {
+      sections[key] = await Promise.all(group[key].map(async entry => {
+        const result = await lookupEntry(entry, dictionary);
+        return machine && result !== entry ? {...result, machine:true} : result;
+      }));
+    }
+    return sections;
+  }));
+}
+
+function renderSelectedReport(view, message = '') {
+  const sections = view.showTranslation ? view.translated : view.original;
   const content = [reportContent.firstElementChild];
-  if (translated) {
-    content.push(node('p','說明與修補欄位採繁中機器翻譯。可透過每則公告連結對照 Cisco 原文。','report-language'));
+  const {translated, pending, code} = languageCounts(view.translated);
+  const mixed = view.showTranslation && pending;
+  if (view.showTranslation) {
+    const machine = sections.some(group => Object.values(group).some(list => list.some(entry => entry.machine)));
+    const note = (machine ? '本報告含機器翻譯，請以 Cisco 原文為準。' : '繁中譯文僅供參考，請以 Cisco 原文為準。') +
+      (mixed ? '尚有 ' + pending + ' 段保留英文。' : '') +
+      (code ? '指令與技術資料保留原文。' : '');
+    content.push(node('p', note, 'report-language'));
   }
   if (view.unavailable) {
     content.push(node('p',view.unavailable+' 則公告的官方詳細資料暫時無法讀取。已保留公告連結。','report-notice'));
   }
   content.push(...view.rows.map((row,index)=>selectedAdvisory(row,view.details[index],sections[index])));
   reportContent.replaceChildren(...content);
-  translateButton.textContent = translated ? '切回 Cisco 原文' : '翻譯成繁中';
-  progress.textContent = (view.unavailable?view.unavailable+' 則官方資料待查。':'')+saveHint;
+  translateButton.hidden = !translated;
+  translateButton.disabled = false;
+  translateButton.textContent = view.showTranslation ? '切回 Cisco 原文' : '顯示繁中';
+  completeButton.hidden = !pending || (translated > 0 && !view.showTranslation) || !view.native;
+  completeButton.disabled = false;
+  completeButton.textContent = translated ? '翻譯剩餘英文' : '翻譯成繁中';
+  const status = view.showTranslation ? '繁中 ' + translated + ' / ' + (translated + pending) + ' 段。' : '';
+  const info = pending && !view.native && (!translated || mixed) ? translationUnavailable : '';
+  progress.textContent = (view.unavailable ? view.unavailable+' 則官方資料待查。' : '') +
+    status + (message || info || saveHint);
+  saveButton.disabled = false;
 }
 
-translateButton.addEventListener('click',async ()=>{
-  const view = selectedReport;
-  if (!view) return;
-  if (view.translated) {
-    view.showTranslation = !view.showTranslation;
-    renderSelectedReport(view);
-    return;
-  }
+translateButton.addEventListener('click', () => {
+  if (!selectedReport) return;
+  selectedReport.showTranslation = !selectedReport.showTranslation;
+  renderSelectedReport(selectedReport);
+});
 
+completeButton.addEventListener('click', async () => {
+  const view = selectedReport;
+  if (!view || completeButton.disabled) return;
   const request = new AbortController();
-  const abort = ()=>request.abort();
-  reportDialog.addEventListener('close',abort,{once:true});
-  translateButton.disabled = true;
-  saveButton.disabled = true;
+  const abort = () => request.abort();
+  reportDialog.addEventListener('close', abort, {once:true});
+  completeButton.disabled = translateButton.disabled = saveButton.disabled = true;
   progress.textContent = '正在準備繁中翻譯…';
   let translator;
+  const current = () => !request.signal.aborted && selectedReport === view && reportDialog.open;
   try {
+    // Start the browser download from the user's click while activation is valid.
     translator = await globalThis.Translator.create({
       ...translationOptions, signal:request.signal,
       monitor(target) {
-        target.addEventListener('downloadprogress',event=>{
-          if (!request.signal.aborted) progress.textContent = '正在下載繁中語言套件 '+Math.round(event.loaded*100)+'%';
+        target.addEventListener('downloadprogress', event => {
+          if (current()) progress.textContent = '正在下載繁中語言套件 ' + Math.round(event.loaded * 100) + '%';
         });
       }
     });
     const translated = [];
-    for (const [index, source] of view.original.entries()) {
-      progress.textContent = '正在翻譯第 '+(index+1)+' / '+view.rows.length+' 則公告…';
+    const cache = new Map();
+    for (const [index, source] of view.translated.entries()) {
+      if (!current()) return;
+      progress.textContent = '正在翻譯第 ' + (index+1) + ' / ' + view.rows.length + ' 則公告…';
       const sections = {};
       for (const [key] of detailFields) {
         sections[key] = [];
-        for (const entry of source[key]) sections[key].push(await translateEntry(entry,translator,request.signal));
+        for (const entry of source[key]) {
+          if (!cache.has(entry.text)) cache.set(entry.text, await translateEntry(entry, translator, request.signal));
+          sections[key].push(cache.get(entry.text));
+        }
       }
       translated.push(sections);
     }
-    if (request.signal.aborted) return;
-    if (!translated.some(sections=>Object.values(sections).some(entries=>entries.some(entry=>entry.lang==='zh-Hant')))) {
-      progress.textContent = '暫時無法產生可用的繁中譯文。可重試或匯出 Cisco 原文。';
-      return;
-    }
+    if (!current()) return;
     view.translated = translated;
-    view.showTranslation = true;
-    renderSelectedReport(view);
+    const counts = languageCounts(translated);
+    view.showTranslation = counts.translated > 0;
+    renderSelectedReport(view, counts.pending ? counts.pending + ' 段未能可靠翻譯，已保留原文。' : '');
   } catch {
-    if (!request.signal.aborted) progress.textContent = '無法啟用繁中翻譯。可重試或匯出 Cisco 原文。';
+    if (current()) renderSelectedReport(view, '本機翻譯未完成，可重試。尚未翻譯的段落保留原文。');
   } finally {
     translator?.destroy?.();
-    reportDialog.removeEventListener('close',abort);
-    if (!request.signal.aborted && selectedReport===view) {
-      translateButton.disabled = false;
-      saveButton.disabled = false;
-    }
+    reportDialog.removeEventListener('close', abort);
   }
 });
 
@@ -354,6 +358,7 @@ export async function openSelectedReport(rows) {
   reportDialog.addEventListener('close',abort,{once:true});
   let next = 0;
   let loaded = 0;
+  const dictionary = loadDictionary('./zh-Hant.json');
   const details = new Array(rows.length).fill(null);
   const status = () => '正在查核 Cisco 公告 '+loaded+' / '+rows.length;
   progress.textContent = status();
@@ -372,19 +377,25 @@ export async function openSelectedReport(rows) {
     }
   }
   await Promise.all(Array.from({length:Math.min(4,rows.length)},loadDetails));
-  reportDialog.removeEventListener('close',abort);
   if (request.signal.aborted) return;
-  const view = {rows,details,original:details.map(sourceSections),unavailable:details.filter(item=>!item).length};
-  selectedReport = view;
-  renderSelectedReport(view);
-  saveButton.disabled = false;
-  if (!view.original.some(sections=>Object.values(sections).some(entries=>entries.length))) return;
-  translateButton.hidden = false;
-  let available;
-  try {
-    available = await globalThis.Translator?.availability(translationOptions);
-  } catch {}
-  if (selectedReport!==view||!reportDialog.open) return;
-  if (['available','downloadable','downloading'].includes(available)) translateButton.disabled = false;
-  else progress.textContent = translationUnavailable;
+  const original = details.map(sourceSections);
+  let translated = await localize(original, await dictionary);
+  if (!request.signal.aborted && languageCounts(translated).pending) {
+    translated = await localize(translated, await loadDictionary('./zh-Hant-auto.json'), true);
+  }
+  const counts = languageCounts(translated);
+  let native = false;
+  if (counts.pending && !request.signal.aborted) {
+    try {
+      const available = await globalThis.Translator?.availability(translationOptions);
+      native = ['available','downloadable','downloading'].includes(available);
+    } catch { /* The dictionary and source documents work without a language pack. */ }
+  }
+  reportDialog.removeEventListener('close', abort);
+  if (request.signal.aborted || !reportDialog.open) return;
+  selectedReport = {
+    rows, details, original, translated, native, showTranslation:counts.translated > 0,
+    unavailable:details.filter(item => !item).length
+  };
+  renderSelectedReport(selectedReport);
 }
