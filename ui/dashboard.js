@@ -216,13 +216,17 @@ function init() {
     button.addEventListener('click', () => setFilter('days', Number(button.dataset.range)));
   });
   // Keep keyboard navigation in the same order as the visible controls.
-  const narrow = matchMedia('(max-width: 43rem)');
+  const filterToggle = byId('filter-toggle');
+  let mobileLayout;
   const arrangeControls = () => {
+    const narrow = getComputedStyle(filterToggle).display !== 'none';
+    if (narrow === mobileLayout) return;
+    mobileLayout = narrow;
     const sort = byId('sort').closest('label');
     const search = byId('search').closest('label');
     const extra = byId('more-filters');
     const reset = byId('reset');
-    if (narrow.matches) {
+    if (narrow) {
       search.before(sort);
       extra.before(reset);
     } else {
@@ -231,8 +235,7 @@ function init() {
     }
   };
   arrangeControls();
-  narrow.addEventListener('change', arrangeControls);
-  const filterToggle = byId('filter-toggle');
+  new ResizeObserver(arrangeControls).observe(filterToggle);
   filterToggle.addEventListener('click', () => {
     const expanded = filterToggle.getAttribute('aria-expanded') !== 'true';
     filterToggle.setAttribute('aria-expanded', String(expanded));
@@ -266,6 +269,7 @@ function init() {
       cancelAnimationFrame(trendFrame);
     } else {
       trendValues = null;
+      trendWidth = 0;
       plotTrend(view.from, view.until, view.selected);
     }
   });
@@ -284,7 +288,7 @@ function init() {
   document.addEventListener('keydown', event => { if (event.key === 'Escape') dismissTooltip(); });
   new ResizeObserver(([entry]) => {
     if (!hasRendered || !entry.contentRect.width || Math.abs(entry.contentRect.width - trendWidth) < 2) return;
-    plotTrend(view.from,view.until,view.selected,true);
+    plotTrend(view.from,view.until,view.selected,true,entry.contentRect.width);
   }).observe(byId('plot'));
 }
 
@@ -392,7 +396,7 @@ function render(quiet = false) {
   if (!quiet) byId('announce').textContent = overview;
   hasRendered = true;
 }
-function plotTrend(from,until,rows,resizing = false) {
+function plotTrend(from,until,rows,resizing = false, measuredWidth) {
   const step=state.days===7?1:7;
   byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
   const bins=[];
@@ -405,7 +409,8 @@ function plotTrend(from,until,rows,resizing = false) {
   cancelAnimationFrame(trendFrame);
   trendFrame = 0;
   const plot=byId('plot');
-  trendWidth=Math.max(260,plot.clientWidth || 600);
+  // ResizeObserver supplies fresh dimensions. Avoid forcing layout on each filter change.
+  trendWidth = Math.max(260, measuredWidth || trendWidth || plot.clientWidth || 600);
   const compact=trendWidth<460;
   const L=31,R=trendWidth-20,T=16,B=compact?146:184;
   const frame=svg('svg',{viewBox:'0 0 '+trendWidth+' '+(B+25),role:'group','aria-label':'公告發布與更新趨勢，可用方向鍵查看各點'});

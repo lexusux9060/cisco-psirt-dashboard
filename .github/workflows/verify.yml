@@ -24,4 +24,6 @@ jobs:
             node --check "$file"
           done
       - name: 驗證週報、快取、報告與離線建置
+        env:
+          PSIRT_CHROME: google-chrome
         run: node --test

@@ -1,3 +1,7 @@
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { extname } from 'node:path';
+import { promisify } from 'node:util';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -35,4 +39,38 @@ test('offline Pages build verifies the release without changing the input checko
   }
   const outputReport = readSnapshot(JSON.parse(await output('data/advisories.json')));
   assert.equal(outputReport.rows.length, report.rows.length);
+  if (process.env.PSIRT_CHROME) await verifyHome(temp, process.env.PSIRT_CHROME);
 });
+
+// Exercise the generated page locally. Only serve the built assets, never the checkout.
+async function verifyHome(temp, chrome) {
+  const types = {'.mjs':'text/javascript', '.js':'text/javascript', '.css':'text/css',
+    '.json':'application/json', '.html':'text/html', '.png':'image/png', '.svg':'image/svg+xml'};
+  const server = createServer(async (req, res) => {
+    const name = req.url === '/' ? 'index.html' : req.url.slice(1);
+    const mime = types[extname(name)];
+    if (!mime || (!/^[\w.-]+$/.test(name) && name !== 'data/advisories.json')) {
+      res.writeHead(404).end();
+      return;
+    }
+    try {
+      const bytes = await readFile(join(temp, 'dist/pages', name));
+      res.writeHead(200, {'Content-Type':mime}).end(bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    const {stdout} = await promisify(execFile)(chrome, [
+      '--headless', '--disable-background-networking', '--no-first-run', '--dump-dom',
+      '--user-data-dir=' + join(temp, 'profile'), '--virtual-time-budget=5000',
+      'http://127.0.0.1:' + server.address().port + '/'
+    ], {timeout:30000, windowsHide:true});
+    assert.ok(stdout.includes('<div id="dashboard">'), 'Dashboard did not finish loading');
+    assert.equal(stdout.match(/class="metric"/g)?.length, 5);
+    assert.ok(stdout.includes('class="advisory"') || stdout.includes('class="empty"'), 'List did not render');
+  } finally {
+    server.close();
+  }
+}

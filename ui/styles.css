@@ -39,7 +39,7 @@
 [hidden] { display: none !important; }
 
 .changing-theme *, .changing-theme *::before, .changing-theme *::after { transition: none !important; }
-body { margin: 0; background: var(--canvas); color: var(--text); }
+body { container: dashboard / inline-size; margin: 0; background: var(--canvas); color: var(--text); }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--blue); text-underline-offset: .2em; }
@@ -306,7 +306,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 #skeleton .skeleton-panels i { height: 14rem; }
 @keyframes shimmer { to { background-position: -140% 0; } }
 
-@media (max-width: 67rem) {
+@container dashboard (max-width: 67em) {
   .filters { grid-template-columns:repeat(3,minmax(0,1fr)) auto auto; }
   .filters .week { grid-column:3/-1; }
   .metric { padding:.675rem; grid-template-columns:1fr; gap:.1875rem; }
@@ -318,7 +318,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
   .refresh-action .report-actions { grid-row:1; }
   .workspace { gap:1rem; }
 }
-@media (max-width: 52rem) {
+@container dashboard (max-width: 52em) {
   .shell, .top-inner { width:calc(100% - 2rem); }
   .workspace { grid-template-columns:minmax(0,1fr); }
   #jump-insights { display:inline-block; }
@@ -332,7 +332,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
   .products-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .list-meta { flex-wrap:wrap; }
 }
-@media (max-width: 43rem) {
+@container dashboard (max-width: 43em) {
   .top { margin-bottom:.875rem; }
   .top::before { opacity:.08; background-position:right -12rem top -1rem; }
   .top-inner { flex-wrap:wrap; padding:.75rem 0 .4rem; gap:.375rem; }
@@ -389,7 +389,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
   .has-selection { padding-bottom:calc(8.75rem + env(safe-area-inset-bottom)); }
   html:has(.has-selection) { scroll-padding-bottom:calc(8.75rem + env(safe-area-inset-bottom)); }
 }
-@media (max-width: 23rem) {
+@container dashboard (max-width: 23em) {
   .top-link { font-size:.74rem; }
   .button { font-size:.8125rem; }
   .schedule { display:block; margin:0; }
