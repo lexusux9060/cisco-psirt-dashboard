@@ -20,7 +20,7 @@ jobs:
           node-version: '24'
       - name: 檢查 JavaScript 語法
         run: |
-          for file in *.mjs ui/*.js test/*.mjs; do
+          for file in *.mjs ui/*.js ui/*.mjs test/*.mjs; do
             node --check "$file"
           done
       - name: 驗證週報、快取、報告與離線建置

@@ -34,7 +34,8 @@ test('offline Pages build verifies the release without changing the input checko
   const script = html.match(/<script>([\s\S]+?)<\/script>/)[1];
   const hash = createHash('sha256').update(script).digest('base64');
   assert.ok(html.includes("script-src 'self' 'sha256-" + hash + "'"));
-  for (const asset of ['dashboard.js', 'reports.js', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
+  for (const asset of ['dashboard.js', 'reports.js', 'report-translation.mjs', 'zh-Hant.json',
+    'zh-Hant-auto.json', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
     assert.ok((await output(asset)).length > 0);
   }
   const outputReport = readSnapshot(JSON.parse(await output('data/advisories.json')));

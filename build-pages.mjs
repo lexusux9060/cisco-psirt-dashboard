@@ -8,7 +8,7 @@ const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
 const modules = ['catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs'];
-const assets = ['styles.css','reports.css','dashboard.js','reports.js','ntt-data-logo.svg','ntt-innovation-curve.png'];
+const assets = ['styles.css','reports.css','dashboard.js','reports.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
 
 export async function buildPages(fetcher = fetch) {
   const [page, bootstrap] = await Promise.all([read('ui/index.html'), read('ui/theme-bootstrap.js')]);
