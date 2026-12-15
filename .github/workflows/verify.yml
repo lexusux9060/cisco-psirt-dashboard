@@ -1,0 +1,27 @@
+name: 驗證週報候選版本
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: 檢查 JavaScript 語法
+        run: |
+          for file in *.mjs ui/*.js test/*.mjs; do
+            node --check "$file"
+          done
+      - name: 驗證週報、快取、報告與離線建置
+        run: node --test
