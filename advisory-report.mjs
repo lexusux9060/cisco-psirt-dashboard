@@ -1,16 +1,10 @@
-import { advisorySources, knownProductNames, toAdvisory } from './catalog.mjs';
+import { advisorySources, ciscoTimeoutMs, knownProductNames, matchesRevision, toAdvisory } from './catalog.mjs';
 
 // Cisco publishes version tables in its Fixed Software note. Remediation
 // records may only say that a fix exists, so prefer the note when present.
 export function advisoryReport(document, row) {
   const advisory = toAdvisory(document);
-  if (advisory.id.toLowerCase() !== row.id.toLowerCase()) {
-    throw new Error('Cisco advisory ID mismatch');
-  }
-  if (advisory.published !== row.published ||
-      Math.floor(advisory.revision / 60000) < Math.floor(Date.parse(row.modified) / 60000)) {
-    throw new Error('Cisco report is out of date');
-  }
+  if (!matchesRevision(advisory, row)) throw new Error('Cisco advisory revision mismatch');
   const vulnerabilities = document.vulnerabilities ?? [];
   const notes = document.document.notes ?? [];
   const uniqueText = values => [...new Set(values.filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))];
@@ -67,7 +61,7 @@ export function advisoryReport(document, row) {
 export async function fetchAdvisoryReport(row, fetcher = fetch) {
   for (const source of advisorySources(row)) {
     try {
-      const response = await fetcher(source, {signal: AbortSignal.timeout(5500)});
+      const response = await fetcher(source, {credentials: 'omit', signal: AbortSignal.timeout(ciscoTimeoutMs)});
       if (!response.ok) continue;
       return advisoryReport(await response.json(), row);
     } catch {

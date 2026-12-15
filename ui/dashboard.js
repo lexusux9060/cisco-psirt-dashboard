@@ -1,5 +1,5 @@
 import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText } from './catalog.mjs';
-import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, normalizeReport } from './cisco-listing.mjs';
+import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot } from './cisco-listing.mjs';
 import { covered, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, weekStart } from './summary.mjs';
 import { openDashboardReport, openSelectedReport } from './reports.js';
 
@@ -563,10 +563,6 @@ function showFreshness() {
 }
 
 function displayReport(report) {
-  if (!Array.isArray(report.rows) || !Number.isFinite(Date.parse(report.coveredThrough)) ||
-      !Number.isFinite(isoStart(report.coverageStart)) || !Number.isFinite(Date.parse(report.checkedAt))) {
-    throw new Error('Invalid data');
-  }
   const first = !data;
   data = report;
   const available = new Set(report.rows.map(row => row.id.toLowerCase()));
@@ -583,9 +579,7 @@ function displayReport(report) {
 
 function readRefreshCache() {
   try {
-    const report=JSON.parse(localStorage.getItem(refreshCacheKey));
-    if (Array.isArray(report?.rows) && Number.isFinite(Date.parse(report.revisionCoveredThrough)) &&
-        Number.isFinite(isoStart(report.coverageStart))) return normalizeReport(report);
+    return readSnapshot(JSON.parse(localStorage.getItem(refreshCacheKey)));
   } catch {}
   return null;
 }
@@ -593,15 +587,42 @@ async function loadSnapshot() {
   const response=await fetch('./data/advisories.json',{cache:'no-cache',signal:AbortSignal.timeout(15000)});
   if (!response.ok) throw new Error('Report snapshot unavailable');
   const report=await response.json();
-  return {...normalizeReport(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
+  return {...readSnapshot(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
 }
 function refreshMessage(state, message, canShowWeek = false) {
   const result=byId('refresh-result');
+  byId('revision-moves')?.remove();
   result.hidden=false;
   result.dataset.state=state;
   byId('show-current').hidden=!canShowWeek;
   byId('refresh-message').textContent=message;
 }
+function showRevisionMoves(previousRows, previousPeriod) {
+  if (!previousPeriod) return;
+  const {from, until} = previousPeriod;
+  const moved = data.rows.filter(row => {
+    const prior = previousRows.get(row.id.toLowerCase());
+    return prior && prior.modified !== row.modified &&
+      advisoryActivityInRange(prior, from, until) !== null &&
+      advisoryActivityInRange(row, from, until) === null;
+  });
+  if (!moved.length) return;
+  const details = el('details');
+  details.id = 'revision-moves';
+  details.append(el('summary', null, shortRange(from, until) + ' 有 ' + moved.length + ' 則公告因再次修訂移出統計'));
+  for (const row of moved) {
+    const link = el('a', null, row.id);
+    link.href = row.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    const previous = previousRows.get(row.id.toLowerCase());
+    const line = el('p');
+    line.append(link, '　最後更新 ' + localKey(Date.parse(previous.modified)) + ' → ' + localKey(Date.parse(row.modified)));
+    details.append(line);
+  }
+  byId('refresh-result').append(details);
+}
+
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
   if(refreshing)return;
@@ -617,7 +638,8 @@ async function refreshNow() {
     const listing=await fetchCiscoListing(baseline);
     const details=await fetchCiscoProductDetails(baseline,listing);
     const result=mergeCiscoListing(baseline,listing,details);
-    local = result.report;
+    const previousPeriod = view;
+    local = readSnapshot(result.report);
     displayReport(local);
     try { localStorage.setItem(refreshCacheKey,JSON.stringify(result.report)); } catch {}
     const now=Date.now(), week=weekStart(now);
@@ -631,6 +653,7 @@ async function refreshNow() {
       : '沒有新增或修訂公告。';
     refreshMessage('success','已向 Cisco 查核並更新此瀏覽器。'+changes,
       newThisWeek&&state.week!==byId('week').options[0].value);
+    showRevisionMoves(priorRows, previousPeriod);
   } catch {
     refreshMessage('error',data?'目前無法向 Cisco 查詢，已保留上次資料。請稍後再試。':'暫時無法讀取公告。請再按一次「立即更新」。');
   } finally {
@@ -678,7 +701,8 @@ async function start(){
       });
       local.stale = Date.now() - Date.parse(local.checkedAt) > 8 * dayMs;
     }
-    displayReport(newer ? local : shared);
+    if (!newer) local = null;
+    displayReport(local ?? shared);
   } catch {
     if (local) {
       local.stale = true;
