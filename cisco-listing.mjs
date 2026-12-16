@@ -134,12 +134,12 @@ export function normalizeReport(report) {
 }
 
 // Validate shared and browser snapshots separately, before changing UI state.
-export function readSnapshot(report) {
+export function readSnapshot(report, {archive = false} = {}) {
   const isTime = value => typeof value === 'string' && Number.isFinite(Date.parse(value));
   const isDay = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && isTime(value) &&
     new Date(value).toISOString().slice(0, 10) === value;
   const isList = value => Array.isArray(value) && value.every(item => typeof item === 'string');
-  if (!Array.isArray(report?.rows) || !report.rows.length ||
+  if (!Array.isArray(report?.rows) || (!archive && !report.rows.length) ||
       !isDay(report.coverageStart) || !isDay(report.revisionCoverageStart) ||
       ![report.checkedAt, report.coveredThrough, report.revisionCoveredThrough].every(isTime) ||
       Date.parse(report.revisionCoveredThrough) > Date.parse(report.checkedAt) ||
@@ -155,6 +155,17 @@ export function readSnapshot(report) {
         !(row.impact === null || SIR.includes(row.impact))) {
       throw new Error('Invalid snapshot record');
     }
+  }
+  if (archive) {
+    // Freeze the original labels. Later manual product reviews only apply to live data.
+    const ids = new Set();
+    const rows = report.rows.map(row => {
+      const key = row.id.toLowerCase();
+      if (ids.has(key)) throw new Error('Duplicate archived advisory');
+      ids.add(key);
+      return {...row, modified:row.modified ?? row.published, url:advisoryUrl(row.id)};
+    });
+    return {...report, rows};
   }
   return normalizeReport(report);
 }

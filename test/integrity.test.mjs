@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fetchCiscoListing, readSnapshot } from '../cisco-listing.mjs';
-import { advisoryReport, fetchAdvisoryReport } from '../advisory-report.mjs';
+import { advisoryReport, fetchAdvisoryReport, checkReport, loadReportBatch } from '../advisory-report.mjs';
 import { summarize, updatePending } from '../summary.mjs';
 
 const at = '2026-12-09T10:00:26.000Z';
@@ -76,4 +76,41 @@ test('a PDF cannot combine invalid, older or newer revisions with the selected r
     Response.json(documentAt(++requests === 1 ? 'invalid' : '2026-12-09T10:00Z')));
   assert.equal(requests,2);
   assert.equal(detail.published,at);
+});
+
+test('PDF distinguishes a supplied negative statement, missing fields and failed requests',()=>{
+  const good = {summary:['Summary'],workarounds:['There are no workarounds.'],fixedSoftware:['Release']};
+  const result = checkReport([good,{...good,workarounds:['  '],fixedSoftware:[]},null,null],[null,null,'revision','timeout']);
+  assert.deepEqual([result.present,result.total,result.retry],[4,12,[2,3]]);
+  assert.equal(result.issues[0],'');
+  assert.match(result.issues[1],/Workarounds.*Fixed Software/);
+  assert.match(result.issues[2],/版本/);
+  assert.match(result.issues[3],/逾時/);
+});
+
+test('retry fetches only failed official documents in selection order and stops on cancel',async()=>{
+  const rows = [row,{...row,id:'cisco-sa-retry-aabbccdd'}];
+  const controller = new AbortController();
+  const urls = [];
+  let retry = false;
+  const fetcher = async url=>{
+    urls.push(String(url));
+    const second = String(url).includes('retry-');
+    const doc = documentAt(second && !retry ? '2026-12-09T10:01Z' : at);
+    if (second) doc.document.tracking.id = rows[1].id;
+    return Response.json(doc);
+  };
+  const run = indices=>loadReportBatch(rows,indices,controller.signal,()=>{},fetcher);
+  const batch = await run([0,1]);
+  assert.ok(batch[0].detail);
+  assert.equal(batch[1].error,'revision');
+  retry = true;
+  const check = checkReport(batch.map(x=>x.detail),batch.map(x=>x.error));
+  const [recovered] = await run(check.retry);
+  assert.ok(recovered.detail);
+  assert.equal(urls.filter(url=>url.includes('hardening')).length,1);
+  assert.equal(urls.filter(url=>url.includes('retry-')).length,3);
+  controller.abort();
+  await assert.rejects(run([0]),{name:'AbortError'});
+  assert.equal(urls.length,4);
 });

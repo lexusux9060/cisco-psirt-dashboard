@@ -4,7 +4,7 @@ import { advisorySources, ciscoTimeoutMs, knownProductNames, matchesRevision, to
 // records may only say that a fix exists, so prefer the note when present.
 export function advisoryReport(document, row) {
   const advisory = toAdvisory(document);
-  if (!matchesRevision(advisory, row)) throw new Error('Cisco advisory revision mismatch');
+  if (!matchesRevision(advisory, row)) throw Object.assign(new Error('Cisco advisory revision mismatch'),{code:'revision'});
   const vulnerabilities = document.vulnerabilities ?? [];
   const notes = document.document.notes ?? [];
   const uniqueText = values => [...new Set(values.filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))];
@@ -58,15 +58,68 @@ export function advisoryReport(document, row) {
   };
 }
 
-export async function fetchAdvisoryReport(row, fetcher = fetch) {
+export async function fetchAdvisoryReport(row, fetcher = fetch, signal) {
+  let failure = 'network';
   for (const source of advisorySources(row)) {
+    signal?.throwIfAborted();
     try {
-      const response = await fetcher(source, {credentials: 'omit', signal: AbortSignal.timeout(ciscoTimeoutMs)});
+      const timeout = AbortSignal.timeout(ciscoTimeoutMs);
+      const response = await fetcher(source, {
+        credentials:'omit',signal:signal ? AbortSignal.any([signal,timeout]) : timeout
+      });
       if (!response.ok) continue;
-      return advisoryReport(await response.json(), row);
-    } catch {
-      // Cisco also publishes the same advisory in its public CSAF index.
+      return advisoryReport(await response.json(),row);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error.code === 'revision') failure = 'revision';
+      else if (error.name === 'TimeoutError' && failure !== 'revision') failure = 'timeout';
     }
   }
-  throw new Error('Cisco advisory details unavailable');
+  throw Object.assign(new Error('Cisco advisory details unavailable'),{code:failure});
+}
+
+export const detailFields = [
+  ['summary','說明'], ['workarounds','Workarounds · 暫時因應措施'], ['fixedSoftware','Fixed Software · 修正版本']
+];
+
+// Cisco may explicitly state there is no workaround. This is a supplied field.
+// An absent note is a source omission and retrying the same revision cannot fill it.
+export function checkReport(details, errors) {
+  const retry = [];
+  let present = 0;
+  const issues = details.map((item,index)=>{
+    if (!item) {
+      retry.push(index);
+      if (errors[index] === 'revision') return 'Cisco 公告版本與所選資料不符，未混用其他版本。';
+      return errors[index] === 'timeout' ? '讀取 Cisco 資料逾時。' : '暫時無法讀取 Cisco 詳細資料。';
+    }
+    const missing = [];
+    for (const [key,label] of detailFields) {
+      if (item[key]?.some(value=>value.trim())) present++;
+      else missing.push(label.split(' · ')[0]);
+    }
+    return missing.length ? 'Cisco CSAF 未提供「'+missing.join('」、「')+'」。' : '';
+  });
+  return {present,total:details.length*detailFields.length,issues,retry};
+}
+
+export async function loadReportBatch(rows, indices, signal, onProgress, fetcher = fetch) {
+  const results = new Map();
+  let next = 0;
+  async function worker() {
+    while (!signal.aborted && next < indices.length) {
+      const index = indices[next++];
+      try {
+        const detail = await fetchAdvisoryReport(rows[index],fetcher,signal);
+        results.set(index,{detail,error:null});
+      } catch (error) {
+        if (signal.aborted) return;
+        results.set(index,{detail:null,error:error.code});
+      }
+      if (!signal.aborted) onProgress(results.size);
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(4,indices.length)},worker));
+  signal.throwIfAborted();
+  return indices.map(index=>results.get(index));
 }

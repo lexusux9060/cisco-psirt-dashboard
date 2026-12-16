@@ -163,6 +163,23 @@ h2 { font-size:1.16rem; line-height:1.32; font-weight:700; margin:0; }
 .caption,.list-meta { font-size:.85rem; color:var(--muted); }
 .caption { margin-top:.35rem; }
 .scope { margin:1.1rem 0 .9rem; }
+.archive-select { margin-inline-start:auto; max-width:100%; }
+.archive-select select { color:var(--blue); font-weight:600; max-width:100%; }
+#resume-update { background:transparent; color:#a5ddff; border:0; padding:.25rem 0; text-decoration:underline; text-underline-offset:.25em; }
+#archive-source span { display:inline-block; }
+#archive-list small { color:var(--muted); }
+#archive-info { margin-bottom:.85rem; padding:.7rem 1rem; background:var(--surface); border-left:3px solid var(--brand-sky); }
+.archive-heading { display:flex; align-items:center; flex-wrap:wrap; gap:.25rem .75rem; justify-content:space-between; }
+.archive-heading strong { font-size:.95rem; }
+#archive-message { margin-bottom:.65rem; color:var(--blue); }
+#archive-changes summary { color:var(--blue); font-size:.875rem; cursor:pointer; padding-block:.35rem; }
+#archive-list { padding-left:1.25rem; font-size:.875rem; overflow-wrap:anywhere; }
+#archive-list a { color:var(--blue); }
+#update-notice { border-left:3px solid var(--brand-sky); background:var(--selected); padding:.55rem .75rem; }
+@container dashboard (max-width:43em) {
+  .archive-select { margin-inline-start:0; }
+  .archive-select select { font-size:.8125rem; }
+}
 .period-line, .scope-flow, .scope-flow > div { display:flex; align-items:center; }
 .period-line { flex-wrap:wrap; gap:.25rem 1.25rem; margin-bottom:.7rem; }
 #period { font-size:.96rem; }

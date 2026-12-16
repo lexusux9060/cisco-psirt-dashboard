@@ -1,5 +1,6 @@
+import {isWeek, makeArchive, readArchive} from './archives.mjs';
 import {createHash} from 'node:crypto';
-import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing} from './cisco-listing.mjs';
@@ -7,8 +8,40 @@ import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoLis
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs'];
 const assets = ['styles.css','reports.css','dashboard.js','reports.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
+
+async function publishArchives(report, out) {
+  const dir = 'data/archives/';
+  await mkdir(file(dir),{recursive:true});
+  await mkdir(file(out+dir),{recursive:true});
+  const candidate = makeArchive(report, (await read('VERSION')).trim());
+  if (candidate) {
+    readArchive(candidate,candidate.week);
+    try {
+      await writeFile(file(dir+candidate.week+'.json'), JSON.stringify(candidate)+'\n', {flag:'wx'});
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+  const index = [];
+  for (const name of (await readdir(file(dir))).sort().reverse()) {
+    const week = name.slice(0,-5);
+    if (!name.endsWith('.json') || !isWeek(week)) continue;
+    const bytes = await readFile(file(dir+name));
+    const archive = readArchive(JSON.parse(bytes),week);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    index.push({week,checkedAt:archive.snapshot.checkedAt,sha256});
+    await writeFile(file(out+dir+name),bytes);
+  }
+  // Never silently drop or replace a previously published week.
+  for (const previous of report.archives ?? []) {
+    if (!index.some(entry=>entry.week === previous.week && entry.sha256 === previous.sha256)) {
+      throw new Error('Missing or changed archive ' + previous.week);
+    }
+  }
+  return index;
+}
 
 export async function buildPages(fetcher = fetch) {
   const [page, bootstrap] = await Promise.all([read('ui/index.html'), read('ui/theme-bootstrap.js')]);
@@ -29,6 +62,7 @@ export async function buildPages(fetcher = fetch) {
     mkdir(file(out+'data/'),{recursive:true}),
     mkdir(file('data/'),{recursive:true})
   ]);
+  report.archives = await publishArchives(report,out);
   const snapshot = JSON.stringify(report) + '\n';
   await Promise.all([
     writeFile(file(out+'index.html'), html),
