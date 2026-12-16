@@ -299,7 +299,7 @@ function switchPane(next, jump = false) {
     const target = byId(next === 'list' ? 'records-title' : 'trend-period');
     if (next === 'charts') byId('trend-panel').open = true;
     target.focus({preventScroll:true});
-    byId(next === 'list' ? 'records-title' : 'trend-panel').scrollIntoView({block:'start'});
+    byId(next === 'list' ? 'records-tools' : 'trend-panel').scrollIntoView({block:'start'});
   } else if (mobile && next !== previous) {
     const headerBottom = byId('metrics').getBoundingClientRect().bottom + window.scrollY;
     window.scrollTo(0, panePositions[next] ?? Math.min(window.scrollY,headerBottom));
@@ -311,7 +311,15 @@ function renderDetailScope() {
   const {matching, complete} = view;
   const total = displayCount(matching.length,complete);
   updateNumber(byId('detail-total'),total);
-  byId('detail-label').textContent = query ? '搜尋結果' : state.detail ? '指定日期' : '明細顯示';
+  const hasBase = view.allCount !== view.selected.length;
+  const hasDetail = matching.length !== view.selected.length;
+  byId('grade-scope').parentElement.hidden = !hasBase;
+  byId('detail-total').parentElement.hidden = !hasDetail;
+  byId('scope-flow').classList.toggle('single-count',!hasBase && !hasDetail);
+  const mainLabel = state.severity === 'Informational' ? 'Info' : state.severity;
+  byId('match-label').textContent = mainLabel ? '符合 '+mainLabel :
+    state.product || state.change ? '篩選後公告' : '公告總數';
+  byId('detail-label').textContent = query ? '搜尋結果' : '指定日期';
   byId('detail-limits').hidden = !state.detail;
   if (state.detail) {
     byId('remove-date').textContent = detailLabel(state.detail) + ' ×';
@@ -342,13 +350,41 @@ function detailLabel(bin) {
   return state.days === 7 ? dateFmt.format(bin.start) : shortRange(bin.start, bin.end);
 }
 
+function searchCount(bin) {
+  return view.searchMatches ? ' · 搜尋相符 ' + displayCount(bin.hits,bin.known) + ' 則' : '';
+}
+
+function updateTrendSearch() {
+  const query = state.query.trim();
+  const caption = byId('trend-search');
+  caption.hidden = !query;
+  caption.textContent = query ? '折線顯示總數，圓點標出符合「'+query+'」的時段。' : '';
+  const picker = byId('trend-period');
+  const targets = byId('plot').querySelectorAll('.hit');
+  const dots = byId('plot').querySelectorAll('.search-dot');
+  bins.forEach((bin,i)=>{
+    const count = bin.known ? bin.n+' 則' : bin.n ? bin.n+' 則已核對' : '資料待核對';
+    const label = detailLabel(bin)+' · '+count+searchCount(bin);
+    targets[i].setAttribute('aria-label',label);
+    dots[i].setAttribute('visibility',query && bin.hits ? 'visible' : 'hidden');
+    if (picker.options[i+1]) picker.options[i+1].text = label;
+  });
+  pinBin(bins.findIndex(b=>b.start === pinnedStart));
+}
+
 function pinBin(index) {
   const b = bins[index];
   pinnedStart = b?.start ?? null;
   byId('trend-period').value = b ? String(index) : '';
-  byId('drill').disabled = !b?.n;
+  const drill = byId('drill');
+  drill.disabled = !b?.n;
+  drill.textContent = b?.n && view.searchMatches ? '保留搜尋，查看明細' : '查看明細';
+  const all = byId('drill-all');
+  all.hidden = !b?.n || !view.searchMatches;
+  if (!all.hidden) all.textContent = '清除搜尋，查看該'+(state.days===7?'日':'週')+'全部 '+b.n+' 則';
   byId('trend-note').textContent = b
-    ? detailLabel(b) + ' · 首次發布 ' + displayCount(b.first,b.known) + '　修訂 ' + displayCount(b.revised,b.known) +
+    ? detailLabel(b)+' · 共 '+displayCount(b.n,b.known)+' 則'+searchCount(b)+'。首次發布 '+
+      displayCount(b.first,b.known)+'　修訂 '+displayCount(b.revised,b.known)+
       (!b.known ? ' · 資料待核對' : b.n ? '' : ' · 無公告')
     : '點選圖表或選擇日期，查看首次發布與修訂筆數。';
   byId('plot').querySelectorAll('.hit').forEach((hit,i)=>{
@@ -369,12 +405,15 @@ function initNavigation() {
   });
   byId('back-trend').addEventListener('click',()=>switchPane('charts',true));
   byId('trend-period').addEventListener('change',event=>pinBin(event.target.selectedIndex - 1));
-  byId('drill').addEventListener('click',()=>{
+  function drillIntoPeriod(clearSearch) {
     const bin = bins.find(b=>b.start === pinnedStart);
     if (!bin?.n) return;
+    if (clearSearch) state.query = byId('search').value = '';
     setFilter('detail',{start:bin.start,end:bin.end});
     switchPane('list',true);
-  });
+  }
+  byId('drill').addEventListener('click',()=>drillIntoPeriod(false));
+  byId('drill-all').addEventListener('click',()=>drillIntoPeriod(true));
 }
 
 function init() {
@@ -422,6 +461,8 @@ function init() {
     state.query = event.target.value;
     state.page = 0;
     view = summarize(activeData(), state);
+    bins = trendBins(activeData(),view,state.days);
+    updateTrendSearch();
     renderRecords();
   });
   for (const [id, offset] of [['previous', -1], ['next', 1]]) {
@@ -441,16 +482,17 @@ function init() {
     const narrow = getComputedStyle(filterToggle).display !== 'none';
     if (narrow === mobileLayout) return;
     mobileLayout = narrow;
-    const sort = byId('sort').closest('label');
-    const search = byId('search').closest('label');
-    const extra = byId('more-filters');
     const reset = byId('reset');
+    const extra = byId('more-filters');
+    const input = byId('search');
+    input.placeholder = narrow ? '搜尋產品、CVE…' : '搜尋標題、公告 ID、產品或 CVE';
+    const localNote = byId('local-note');
     if (narrow) {
-      search.before(sort);
       extra.before(reset);
+      byId('top-actions').append(localNote);
     } else {
-      search.after(sort);
       extra.after(reset);
+      byId('refresh-action').prepend(localNote);
     }
   };
   arrangeControls();
@@ -487,7 +529,7 @@ function init() {
     } else {
       trendValues = null;
       trendWidth = 0;
-      plotTrend(view.from, view.until, view.selected);
+      plotTrend();
     }
   });
   for (const [panel, selector] of [['product-panel','.track i'], ['mix-panel','.ring circle[pathLength]']]) {
@@ -505,7 +547,7 @@ function init() {
   document.addEventListener('keydown', event => { if (event.key === 'Escape') dismissTooltip(); });
   new ResizeObserver(([entry]) => {
     if (!hasRendered || !entry.contentRect.width || Math.abs(entry.contentRect.width - trendWidth) < 2) return;
-    plotTrend(view.from,view.until,view.selected,true,entry.contentRect.width);
+    plotTrend(true,entry.contentRect.width);
   }).observe(byId('plot'));
 }
 
@@ -553,6 +595,9 @@ function renderProducts() {
     if (!hasRendered && !reducedMotion.matches) requestAnimationFrame(() => requestAnimationFrame(setBar));
     else setBar();
   });
+  const other = view.selected.filter(row=>row.products.includes('其他'));
+  byId('other-note').hidden = nodes.products.get('其他').button.hidden || !other.length ||
+    other.some(row=>row.impact!=='Informational');
   if (focused) (focused.hidden ? byId('show-products') : focused).focus({preventScroll:true});
   const button = byId('show-products');
   button.textContent = showAllProducts ? '收合產品清單' : '顯示全部 ' + products.length + ' 個平台';
@@ -573,17 +618,20 @@ function periodLabel() {
 function render(quiet = false) {
   view = summarize(activeData(), state);
   const generation = ++dashboardGeneration;
-  const {from,until,selected,complete,unknown,allCount} = view;
+  const {selected,complete,unknown,allCount} = view;
   for (const name of ['week','product','severity','change','sort']) byId(name).value = state[name];
   document.querySelectorAll('[data-range]').forEach(button => button.setAttribute('aria-pressed', state.days === Number(button.dataset.range)));
   renderActiveFilters();
   const total = displayCount(selected.length, complete);
   const overview = (complete ? '符合 ' : '已核對 ') + total + ' 則';
   const summary = '首次發布 ' + displayCount(view.first,complete) + '　修訂 ' + displayCount(view.revised,complete);
-  byId('change-counts').textContent = '篩選後　' + summary;
-  byId('match-label').textContent = state.severity === 'Informational' ? '符合 Info' : state.severity ? '符合 ' + state.severity : '符合篩選';
+  byId('change-counts').textContent = summary;
+  byId('comparison-note').hidden = complete && view.priorComplete;
   updateNumber(byId('total'),total);
-  byId('period').textContent = periodLabel() + (unknown ? ' · ' + unknown + ' 則評級待確認' : '');
+  const label = periodLabel();
+  byId('period').replaceChildren(document.createTextNode(label.split(' · ')[0]),
+    el('span','wide-label',' · 台灣時間'),document.createTextNode(unknown ? ' · '+unknown+' 則評級待確認' : ''));
+  byId('period').setAttribute('aria-label',byId('period').textContent);
   byId('mix-description').textContent = '目前產品與變更條件，含所有級別。';
   byId('base-label').textContent = state.product || state.change ? '條件內全級別' : '期間全級別';
   updateNumber(byId('grade-scope'),displayCount(allCount,complete));
@@ -599,6 +647,7 @@ function render(quiet = false) {
     m.button.setAttribute('aria-pressed',state.severity===name);
     m.button.setAttribute('aria-label',name+' '+(displayed===null?'未確認':display+' 則')+'，'+delta+'，篩選公告');
     const short = delta === '與前期持平' ? '持平' : delta === '前期資料待核對' ? '待核對' : delta.replace('較前期 ', '');
+    m.delta.hidden = !complete || !view.priorComplete;
     m.delta.replaceChildren(el('span','long-name',delta),el('span','short-name',short));
     countTo(m.kpi,displayed,!hasRendered);
     const share=classified?n/classified*100:0;
@@ -614,15 +663,15 @@ function render(quiet = false) {
   nodes.center.textContent = displayCount(classified,complete);
   if (classified < allCount) byId('mix-description').textContent += '另有 ' + (allCount - classified) + ' 則評級待核對。';
   renderProducts();
-  plotTrend(from,until,selected);
+  plotTrend();
   renderRecords();
   if (!quiet) byId('announce').textContent = overview;
   hasRendered = true;
 }
-function plotTrend(from,until,rows,resizing = false, measuredWidth) {
+function plotTrend(resizing = false, measuredWidth) {
   const step=state.days===7?1:7;
   byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
-  bins = trendBins(activeData(), {from,until,selected:rows}, state.days);
+  bins = trendBins(activeData(),view,state.days);
   const generation=++plotGeneration;
   cancelAnimationFrame(trendFrame);
   trendFrame = 0;
@@ -662,6 +711,7 @@ function plotTrend(from,until,rows,resizing = false, measuredWidth) {
     for(const [node,attrs] of [[vx,{x1:xx,x2:xx,y1:T,y2:B}],[hy,{x1:L,x2:R,y1:yy,y2:yy}],[marker,{cx:xx,cy:yy}]])Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
     guides.setAttribute('visibility','visible');marker.setAttribute('visibility',b.known||b.n?'visible':'hidden');
     tip.textContent=(step===1?dateFmt.format(b.start):shortRange(b.start,b.end))+' · '+(b.known?b.n+' 則':b.n?b.n+' 則已核對':'資料待核對');
+    tip.textContent += searchCount(b);
     tip.hidden=false;
     const left=event?.clientX??(bounds.left+bounds.width/2), top=event?.clientY??bounds.top+20;
     tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,left+13))+'px';
@@ -669,7 +719,7 @@ function plotTrend(from,until,rows,resizing = false, measuredWidth) {
   }
   dismissTooltip = hide;
   const previousFocus=plot.contains(document.activeElement)?Number(document.activeElement.getAttribute('data-point')):null;
-  const hits=[];
+  const hits=[], searchDots=[];
   const stride=Math.max(1,Math.ceil(bins.length/(compact?7:10)));
   const activate=i=>{
     for(const [index,hit] of hits.entries())hit.setAttribute('tabindex',index===i?0:-1);
@@ -686,8 +736,10 @@ function plotTrend(from,until,rows,resizing = false, measuredWidth) {
     }
     const spacing=(R-L)/Math.max(bins.length-1,1);
     const left=Math.max(1,x(i)-spacing/2), right=Math.min(trendWidth-1,x(i)+spacing/2);
-    const description=(step===1?dateFmt.format(b.start):shortRange(b.start,b.end))+' '+(b.known?b.n+' 則':b.n?b.n+' 則已核對':'資料待核對');
-    const hit=svg('rect',{x:left,y:T,width:right-left,height:B-T+2,class:'hit','data-point':i,tabindex:i===0?0:-1,role:'button','aria-label':description});
+    const dot=svg('circle',{class:'search-dot',cx:x(i),cy:y(b.n),r:4.5,'aria-hidden':'true',visibility:'hidden'});
+    searchDots.push(dot);
+    marks.append(dot);
+    const hit=svg('rect',{x:left,y:T,width:right-left,height:B-T+2,class:'hit','data-point':i,tabindex:i===0?0:-1,role:'button'});
     hit.addEventListener('pointermove',event=>show(i,event,hit));
     hit.addEventListener('pointerleave',()=>{if(document.activeElement!==hit)hide();});
     hit.addEventListener('focus',()=>show(i,null,hit));
@@ -714,6 +766,7 @@ function plotTrend(from,until,rows,resizing = false, measuredWidth) {
       else if(start>=0){if(i-1===start)stroke+=' l0.1 0';wash+=' L'+x(i-1)+' '+B+' Z';start=-1;}
     }
     line.setAttribute('d',stroke);area.setAttribute('d',wash);
+    searchDots.forEach((dot,i)=>dot.setAttribute('cy',y(vals[i])));
   }
   const target=bins.map(b=>b.n);
   const hadTrend=Boolean(trendValues?.length);
@@ -724,10 +777,10 @@ function plotTrend(from,until,rows,resizing = false, measuredWidth) {
   trendMax=high;
   plot.replaceChildren(frame);
   if (!resizing || !byId('trend-period').options.length) {
-    const options = bins.map((b,i)=>new Option(detailLabel(b)+' · '+displayCount(b.n,b.known)+' 則',String(i)));
+    const options = bins.map((b,i)=>new Option('',String(i)));
     byId('trend-period').replaceChildren(new Option(step===1?'選擇日期':'選擇週次',''),...options);
   }
-  pinBin(bins.findIndex(b=>b.start === pinnedStart));
+  updateTrendSearch();
   trendValues=target;
   if(previousFocus!==null)activate(Math.min(hits.length-1,Math.max(0,previousFocus)));
   if(previousFocus===null&&byId('trend-panel').open&&!resizing&&!reducedMotion.matches&&(!hadTrend||old.some((n,i)=>n!==target[i]))){
@@ -837,7 +890,9 @@ function createRecord(row, changedWeek = null) {
   detail.append(el('p',null,row.id));
   if (row.cves.length) detail.append(el('p', null, row.cves.join('、')));
   detail.append(recordDate('首次發布',row.published), recordDate('最後更新',row.modified));
-  detail.append(el('p',null,'分類依據 · ' + row.productEvidence));
+  const evidence = row.impact === 'Informational' && row.products.includes('其他')
+    ? '一般資訊通知，未指定產品平台' : row.productEvidence;
+  detail.append(el('p',null,'分類依據 · ' + evidence));
   const info = el('div','record-products');
   info.append(el('span',null,row.products.join('、')),detail);
   content.append(meta,el('h3',null,title),info);
@@ -898,10 +953,10 @@ function renderRecords() {
 }
 
 function dashboardReport({openDashboardReport}) {
-  const { from, until, selected, complete, unknown } = view;
-  plotTrend(from,until,selected,true);
+  const { selected, complete, unknown } = view;
+  plotTrend(true);
   const trend = byId('plot').querySelector('svg').cloneNode(true);
-  trend.querySelectorAll('defs,.hit,g[aria-hidden],g[clip-path] > path[fill]').forEach(node => node.remove());
+  trend.querySelectorAll('defs,.hit,.search-dot,g[aria-hidden],g[clip-path] > path[fill]').forEach(node => node.remove());
   trend.querySelector('g[clip-path]')?.removeAttribute('clip-path');
   trend.setAttribute('role','img');
   trend.setAttribute('aria-label','公告發布與更新趨勢');
@@ -1124,6 +1179,18 @@ async function refreshNow() {
 }
 async function start(){
   initAppearance();
+  const toolsButton = byId('site-tools');
+  toolsButton.addEventListener('click',()=>{
+    const open = toolsButton.getAttribute('aria-expanded') === 'true';
+    toolsButton.setAttribute('aria-expanded',String(!open));
+    toolsButton.textContent = open ? '更多' : '收合';
+  });
+  byId('top-actions').addEventListener('keydown',event=>{
+    if (event.key === 'Escape' && toolsButton.getAttribute('aria-expanded') === 'true') {
+      toolsButton.click();
+      toolsButton.focus();
+    }
+  });
   const button=byId('refresh');
   button.addEventListener('click',refreshNow);
   byId('export-dashboard').addEventListener('click', () => withReports(dashboardReport));

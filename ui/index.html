@@ -10,6 +10,11 @@
   <meta name="description" content="追蹤每週 Cisco PSIRT 安全公告、Impact 與受影響產品。">
   <title>Cisco PSIRT 安全公告追蹤</title>
   <link rel="icon" href="./ntt-data-logo.svg" type="image/svg+xml">
+  <link rel="preload" href="./data/advisories.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="./summary.mjs">
+  <link rel="modulepreload" href="./cisco-listing.mjs">
+  <link rel="modulepreload" href="./archives.mjs">
+  <link rel="modulepreload" href="./catalog.mjs">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./reports.css">
   <script type="module" src="./dashboard.js"></script>
@@ -19,8 +24,9 @@
   <header class="top">
     <div class="top-inner">
       <img class="identity" src="./ntt-data-logo.svg" alt="NTT DATA" width="147" height="30">
-      <h1 id="title" tabindex="-1">Cisco PSIRT 安全公告週報</h1>
-      <div class="top-actions">
+      <h1 id="title" tabindex="-1">Cisco PSIRT <span class="title-extra">安全公告</span>週報</h1>
+      <button type="button" id="site-tools" class="button" aria-expanded="false" aria-controls="top-actions" aria-label="更多選項，外觀與公告來源">更多</button>
+      <div class="top-actions" id="top-actions">
         <a class="top-link" href="https://sec.cloudapps.cisco.com/security/center/publicationListing.x" target="_blank" rel="noopener noreferrer">Cisco 公告中心<span class="sr">（新分頁）</span></a>
         <label class="appearance">
           <span>外觀</span>
@@ -36,14 +42,14 @@
     </div>
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
-        <p>共用資料　<time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 更新</span></p>
+        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 更新</span></p>
         <button type="button" id="resume-update" hidden>查看共用資料更新</button>
         <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
       </div>
       <div id="refresh-action" class="refresh-action">
         <span id="local-note">立即更新僅適用於此瀏覽器</span>
         <div class="report-actions">
-          <button type="button" class="button report-launch" id="export-dashboard" disabled>匯出儀表板 PDF</button>
+          <button type="button" class="button report-launch" id="export-dashboard" disabled aria-label="匯出儀表板 PDF"><span class="wide-label">匯出儀表板 </span>PDF</button>
           <button type="button" class="button primary" id="refresh" aria-describedby="freshness local-note" disabled>
               <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16.5 9a6.5 6.5 0 1 0-1.2 4.8M16.5 4.5V9H12"/></svg>
               <span id="refresh-label">立即更新</span>
@@ -82,12 +88,13 @@
       <div class="active-filters" id="active-filters"></div>
       <p id="warning" class="warning" hidden></p>
       <div id="skeleton" aria-hidden="true">
-        <div class="skeleton-metrics"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="skeleton-heading"><i></i><i></i></div>
+          <div class="skeleton-metrics"><i></i><i></i><i></i><i></i><i></i></div>
         <div class="skeleton-panels"><i></i><i></i></div>
       </div>
       <div id="dashboard" hidden>
         <section class="scope" aria-label="統計範圍">
-          <div class="period-line"><h2 id="period"></h2><p id="change-counts"></p>
+          <div class="period-line"><h2 id="period"></h2>
             <label class="archive-select select-wrap"><select id="archive" aria-label="歷史週報">
               <option value="">歷史週報</option>
             </select></label>
@@ -101,14 +108,16 @@
             <details id="archive-changes"><summary id="archive-summary"></summary><ul id="archive-list"></ul></details>
             <p class="caption">封存與最新資料分開保留勾選。切換週次或天數可回到最新資料。</p>
           </div>
-          <div class="scope-flow">
+          <div class="scope-flow" id="scope-flow">
             <div><span id="base-label">全級別</span><strong id="grade-scope"></strong></div>
             <div><span id="match-label">符合篩選</span><strong id="total"></strong></div>
             <div><span id="detail-label">明細顯示</span><strong id="detail-total"></strong></div>
+            <p id="change-counts"></p>
             <button class="button jump" type="button" id="jump">查看明細 ↓</button>
           </div>
         </section>
         <div id="metrics" class="metrics" role="group" aria-label="全級別分布，可篩選影響等級"></div>
+        <p class="caption" id="comparison-note" hidden>前期資料尚未完整核對，暫不顯示增減。</p>
         <div class="pane-switch" id="pane-switch">
           <div role="group" aria-label="切換檢視">
             <button type="button" aria-controls="record-pane" aria-pressed="true" id="pane-list">明細</button>
@@ -118,10 +127,10 @@
         </div>
         <div class="workspace" id="workspace" data-pane="list">
           <section class="records" id="record-pane" aria-labelledby="records-title">
-            <div class="records-tools">
+            <div class="records-tools" id="records-tools">
               <h2 id="records-title" tabindex="-1">公告明細</h2>
-              <label class="control search"><span class="sr">搜尋明細</span><input type="search" id="search" placeholder="搜尋標題、公告 ID、產品或 CVE"></label>
-              <label class="control sort"><span class="sr">排序</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="updated">依更新時間</option></select></span></label>
+              <label class="control search"><span class="sr">搜尋公告標題、公告 ID、產品或 CVE</span><input type="search" id="search" placeholder="搜尋標題、公告 ID、產品或 CVE"></label>
+              <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="updated">依更新時間</option></select></span></label>
             </div>
             <div class="detail-limits" id="detail-limits" hidden>
               <button type="button" class="button" id="remove-date"></button>
@@ -150,12 +159,15 @@
                 <label class="control"><span class="sr">選擇趨勢區間</span><span class="select-wrap"><select id="trend-period"></select></span></label>
                 <button type="button" class="button" id="drill" disabled>查看明細</button>
               </div>
+              <p class="trend-search" id="trend-search" hidden></p>
               <p id="trend-note" class="caption" role="status"></p>
+              <button id="drill-all" type="button" class="button link-button" hidden>清除搜尋並查看全部</button>
             </details>
             <details open class="surface panel products" id="product-panel">
               <summary>受影響產品</summary>
               <p class="caption">依符合條件的公告統計，可跨產品計入。</p>
               <div id="products" class="products-grid"></div>
+              <p id="other-note" hidden>「其他」均為未指定產品平台的 Informational 通知。</p>
               <button class="button link-button" id="show-products" type="button" aria-expanded="false">顯示全部平台</button>
             </details>
             <details class="surface panel composition" id="mix-panel">

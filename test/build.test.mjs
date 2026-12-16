@@ -78,6 +78,9 @@ async function verifyHome(temp, chrome) {
     ], {timeout:30000, windowsHide:true});
     assert.ok(stdout.includes('<div id="dashboard">'), 'Dashboard did not finish loading');
     assert.equal(stdout.match(/class="metric"/g)?.length, 5);
+    assert.ok(stdout.includes('class="scope-flow single-count"'), 'Equal dashboard counts should collapse');
+    assert.ok(stdout.includes('class="search-dot"'), 'Trend preview was not initialized');
+    assert.ok(stdout.includes('value="Secure Email"'), 'Expanded product catalog was not loaded');
     assert.ok(stdout.includes('class="advisory"') || stdout.includes('class="empty"'), 'List did not render');
   } finally {
     server.close();
