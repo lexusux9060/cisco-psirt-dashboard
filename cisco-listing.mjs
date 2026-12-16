@@ -87,7 +87,9 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
 // expires the review, even if the advisory title is unchanged.
 const reviewedProducts = new Map([
   ['cisco-sa-nov2026-java-rce-eca6ss9z', {
-    modified: '2026-12-02T19:47:23.483Z', products: ['其他']
+    // Only the affected table, not the list of priority products under review.
+    modified: '2026-12-02T19:47:23.483Z',
+    products: ['Contact Center','SSM On-Prem','Secure Workload','Secure Network Analytics','Intersight']
   }],
   ['cisco-sa-php-october26-jj384daq', {
     modified: '2026-11-06T14:21:13.540Z', products: ['Duo', 'ISE', 'Expressway', 'URWB']
@@ -96,7 +98,7 @@ const reviewedProducts = new Map([
     modified: '2026-12-01T16:11:16.000Z', products: ['Duo', 'Expressway', 'URWB']
   }],
   ['cisco-sa-oct2026-node-js-jj3sq19u', {
-    modified: '2026-12-09T18:24:24.017Z', products: ['Nexus', 'Duo', 'NX-OS']
+    modified: '2026-12-09T18:24:24.017Z', products: ['Nexus', 'Duo', 'NX-OS', 'Secure Endpoint', 'Secure Workload']
   }],
   ['cisco-sa-nginx-nov-2026-e8jska2s', {
     modified: '2026-12-08T19:25:19.490Z', products: ['Nexus', 'ISE', 'NX-OS', 'UCS']
@@ -106,11 +108,41 @@ const reviewedProducts = new Map([
   }]
 ]);
 
+// Existing verified rows predate the new categories. Bind each known_affected
+// product name from Cisco CSAF to its revision, so older browser caches migrate too.
+const affectedNames = new Map([
+  ['cisco-sa-auth-bypass-broadwor-57m9dmm5', '2026-09-16T16:00:00.000Z', ["Cisco BroadWorks"]],
+  ['cisco-sa-bworks-xxe-uwud7cet', '2026-11-13T17:38:56.520Z', ["Cisco BroadWorks"]],
+  ['cisco-sa-clamav-multi-e93m3vda', '2026-12-04T17:26:50.223Z', ["Cisco Secure Endpoint"]],
+  ['cisco-sa-cucm-access-pw9e8jt2', '2026-10-21T16:00:00.000Z', ["Cisco Unified Communications Manager"]],
+  ['cisco-sa-cucm-xss-5mqn2u5z', '2026-11-04T16:00:00.000Z', ["Cisco Unified Communications Manager"]],
+  ['cisco-sa-cuic-sql-inject-2qbfwsm5', '2026-10-20T12:53:16.573Z', ["Cisco Unified Intelligence Center"]],
+  ['cisco-sa-esa-afw-zqyjkjxp', '2026-10-14T16:00:00.000Z', ["Cisco Secure Email"]],
+  ['cisco-sa-esa-code-inj-8zuterfw', '2026-12-09T16:00:00.000Z', ["Cisco Secure Email"]],
+  ['cisco-sa-esa-inj-2blvgmhx', '2026-11-03T17:05:12.640Z', ["Cisco Secure Email"]],
+  ['cisco-sa-esa-smime-disc-dzw4redy', '2026-09-08T11:22:17.773Z', ["Cisco Secure Email"]],
+  ['cisco-sa-finesse-ssrf-mmsuyugs', '2026-12-03T13:30:20.697Z', ["Cisco Finesse","Cisco Unified Contact Center Express"]],
+  ['cisco-sa-hardening-esa-dfcrfxkm', '2026-10-14T16:00:43.907Z', ["Cisco Secure Email and Web Manager","Cisco Secure Email"]],
+  ['cisco-sa-hardening-meraki-os-drbex9gh', '2026-11-09T17:55:54.737Z', ["Cisco Meraki MV Firmware","Cisco Meraki MX Firmware","Cisco Meraki MR Wireless Access Points Software"]],
+  ['cisco-sa-hardening-ssm-ph77wdhf', '2026-10-07T16:00:00.000Z', ["Cisco License On-Prem"]],
+  ['cisco-sa-opensrc-snort3-2fxgjpfe', '2026-10-21T16:00:00.000Z', ["Cisco Open Source Snort3"]],
+  ['cisco-sa-sec-client-priv-esc-muf8ezdm', '2026-10-21T16:00:00.000Z', ["Cisco Secure Client"]],
+  ['cisco-sa-ssm-access-nttb2dhe', '2026-10-07T16:00:00.000Z', ["Cisco License On-Prem"]],
+  ['cisco-sa-teva-os-command-w4gao6jp', '2026-09-16T16:00:00.000Z', ["Cisco ThousandEyes Enterprise Agent","Cisco ThousandEyes Endpoint Agent"]],
+  ['cisco-sa-voice-hardening-twgbh9e3', '2026-10-27T14:46:44.520Z', ["Cisco Emergency Responder","Cisco Unified Communications Manager","Cisco Unified Communications Manager IM and Presence Service","Cisco Unity Connection"]]
+].map(([id,modified,names])=>[id,{modified,names}]));
+
 function normalizeRow(input) {
   const row = { ...input, modified: input.modified ?? input.published };
   const review = reviewedProducts.get(row.id.toLowerCase());
   const products = canonicalProducts(row.products ?? []);
   const normalized = { ...row, url: advisoryUrl(row.id), products: products.length ? products : ['其他'] };
+  const affected = affectedNames.get(row.id.toLowerCase());
+  if (affected && affected.modified === row.modified) {
+    const verified = tagsFor(affected.names.join(' · '));
+    if (verified.length) return {...normalized,products:verified,productEvidence:'Cisco 受影響產品資料',
+      productsVerifiedAt:row.modified,productAttempts:0};
+  }
   if (review && review.modified === row.modified) {
     return { ...normalized, products: review.products, productEvidence: 'Cisco 公告原文',
       productsVerifiedAt: row.modified, productAttempts: 0 };

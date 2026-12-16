@@ -78,13 +78,14 @@ function distribution(rows, prior, complete, priorComplete) {
 
 // Keep the parent's classification and activity date when opening a chart bucket.
 // Re-running inPeriod on each day would double-count a published and revised notice.
-export function trendBins(data, {from, until, selected}, days) {
+export function trendBins(data, {from, until, selected, searchMatches = null}, days) {
   const bins = [];
   for (let start = from; start < until;) {
     const end = Math.min(until, days === 7 ? start + dayMs : weekStart(start) + 7 * dayMs);
     const matching = selected.filter(row => row.activity >= start && row.activity < end);
     const first = matching.filter(row => row.change === '首次發布').length;
-    bins.push({start, end, n:matching.length, first, revised:matching.length-first, known:covered(data,start,end)});
+    const hits = searchMatches ? matching.filter(row=>searchMatches.has(row.id)).length : matching.length;
+    bins.push({start, end, n:matching.length, hits, first, revised:matching.length-first, known:covered(data,start,end)});
     start = end;
   }
   return bins;
@@ -136,8 +137,11 @@ export function summarize(data, state, now = Date.now()) {
   const raw = state.query.trim().toLowerCase();
   const query = raw.startsWith('cisco-sa-') ? raw : normalizeProductText(raw).toLowerCase();
   const detail = state.detail;
-  const matching = sortedRecords(selected.filter(row =>
-    (!detail || (row.activity >= detail.start && row.activity < detail.end)) && matchQuery(row, query)), state.sort);
+  // A pinned date narrows only the list. Other points still preview this search.
+  const searched = query ? selected.filter(row=>matchQuery(row,query)) : selected;
+  const searchMatches = query ? new Set(searched.map(row=>row.id)) : null;
+  const matching = sortedRecords(detail ? searched.filter(row =>
+    row.activity >= detail.start && row.activity < detail.end) : searched, state.sort);
   const products = PRODUCTS.map(name => {
     const total = selected.filter(row => row.products.includes(name)).length;
     return { name, total, display: displayCount(total, complete) };
@@ -145,7 +149,7 @@ export function summarize(data, state, now = Date.now()) {
   const first = selected.filter(row => row.change === '首次發布').length;
   const impact = distribution(allGrades, prior, complete, priorComplete);
   return {
-    from, until, current, complete, matching, selected, products, first,
+    from, until, current, complete, priorComplete, matching, searchMatches, selected, products, first,
     revised: selected.length - first, allCount: allGrades.length, impact,
     unknown: selected.filter(row => !SIR.includes(row.impact)).length,
     reportImpact: state.severity ? distribution(selected, prior.filter(byImpact), complete, priorComplete) : impact

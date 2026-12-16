@@ -156,7 +156,10 @@ export function openDashboardReport(report) {
   const charts = node('div',undefined,'report-charts');
   charts.append(reportSection('公告發布與更新趨勢',trend),reportSection('篩選後的級別分布',composition));
   const products = node('ul',undefined,'report-products');
-  for (const entry of report.products) {
+  // Omit known zeroes as the catalog grows. Keep unverified counts visible.
+  const listed = report.products.filter(entry=>entry.display!=='0');
+  if (!listed.length) products.append(node('li','本期無符合條件的產品'));
+  for (const entry of listed) {
     const item = node('li');
     item.append(node('span',entry.name),node('strong',entry.display));
     products.append(item);
@@ -179,7 +182,7 @@ export function openDashboardReport(report) {
     advisoryList.append(table(['Cisco 公告','日期（台灣時間）','Impact','產品平台'],rows,'report-table report-overview-table'));
   }
   reportContent.append(reportSection('影響等級 · '+report.total,metrics),charts,
-    reportSection('受影響產品平台',products),reportSection('公告明細',advisoryList));
+    reportSection('受影響產品平台（省略 0 則項目）',products),reportSection('公告明細',advisoryList));
   reportContent.append(node('p','首次發布或 Last Updated 落在期間即納入。每則公告只計一次。','report-muted'));
   progress.textContent = saveHint;
   saveButton.disabled = false;

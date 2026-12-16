@@ -12,7 +12,20 @@ const productRules = [
   ['IOS',/\bIOS\b(?![ -](?:XE|XR))/i], ['IOS XR',/\bIOS[ -]XR\b/i], ['NX-OS',/\bNX[ -]OS\b/i],
   ['FMC',/Firewall Management Center|\bFMC\b/i], ['SD-WAN',/\bSD[ -]WAN\b|\bvManage\b|\bvSmart\b|\bvBond\b/i],
   ['UCS',/\bUCS\b|Unified Computing System/i], ['Expressway',/\bExpressway\b|\bVCS\b/i],
-  ['URWB',/\bURWB\b|Ultra-Reliable Wireless Backhaul/i]
+  ['URWB',/\bURWB\b|Ultra-Reliable Wireless Backhaul/i],
+  ['Secure Email',/\b(?:Secure Email|Email Security Appliance|ESA)\b/i],
+  ['Secure Endpoint',/\b(?:Secure Endpoint|AMP for Endpoints)\b/i],
+  ['Secure Client',/\b(?:Secure Client|AnyConnect)\b/i],
+  ['Meraki',/\bMeraki\b/i],
+  ['Unified Communications',/\b(?:Unified Communications|CUCM|Unity Connection|Emergency Responder)\b/i],
+  ['Contact Center',/\b(?:Finesse|Unified Contact Center|Unified Intelligence Center|UCCX|UCCE|CUIC|Unified Customer Voice Portal)\b/i],
+  ['BroadWorks',/\bBroadWorks\b/i],
+  ['SSM On-Prem',/\b(?:License(?: \(Smart Software Manager\))?|Smart Software Manager|SSM) On[- ]Prem\b/i],
+  ['ThousandEyes',/\bThousandEyes\b/i],
+  ['Snort',/\bOpen Source Snort(?:\s*[23])?\b/i],
+  ['Secure Workload',/\bSecure Workload\b/i],
+  ['Secure Network Analytics',/\bSecure Network Analytics\b/i],
+  ['Intersight',/\bIntersight\b/i]
 ];
 export const SIR = ['Critical','High','Medium','Low','Informational'];
 export const PRODUCTS = [...productRules.map(([name]) => name), '其他'];
@@ -23,7 +36,8 @@ export function normalizeProductText(text) {
 
 export function canonicalProducts(names) {
   const labels = new Set(names.map(normalizeProductText));
-  return PRODUCTS.filter(name => labels.has(name));
+  const known = PRODUCTS.filter(name => name !== '其他' && labels.has(name));
+  return known.length || !labels.has('其他') ? known : ['其他'];
 }
 
 export function tagsFor(text) {

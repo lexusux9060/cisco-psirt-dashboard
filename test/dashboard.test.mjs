@@ -64,3 +64,28 @@ test('page, other matching pages and hidden selections are disjoint',()=>{
   assert.deepEqual(selectionCounts(selected,view.matching.slice(0,1),view.matching),{page:1,other:1,outside:1});
   assert.deepEqual(selectionCounts(selected,[],[]),{page:0,other:0,outside:3});
 });
+
+test('trend preview applies the same search as the list without pinning every date to the current detail',()=>{
+  for (const days of [7,30,90]) {
+    for (const query of ['Cisco a','IOS XE','no-match','d','']) {
+      const base = get({days,query});
+      const bins = trendBins(data,base,days);
+      assert.equal(bins.reduce((sum,b)=>sum+b.hits,0),base.matching.length);
+      for (const detail of bins) {
+        const drilled = get({days,query,detail});
+        assert.equal(drilled.matching.length,detail.hits);
+        assert.equal(get({days,detail}).matching.length,detail.n);
+        assert.deepEqual(trendBins(data,drilled,days),bins);
+      }
+    }
+  }
+});
+
+test('risk, product and empty searches keep different counts and an incomplete baseline stays unknown',()=>{
+  const scoped = get({severity:'Critical',product:'IOS-XE',query:'Nexus'});
+  assert.deepEqual([scoped.allCount,scoped.selected.length,scoped.matching.length],[4,1,0]);
+  const narrow = summarize({...data,revisionCoverageStart:week},filters,now);
+  assert.equal(narrow.complete,true);
+  assert.equal(narrow.priorComplete,false);
+  assert.ok(narrow.impact.every(row=>row.delta==='前期資料待核對'));
+});
