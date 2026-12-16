@@ -37,6 +37,7 @@
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
         <p>共用資料　<time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 更新</span></p>
+        <button type="button" id="resume-update" hidden>查看共用資料更新</button>
         <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
       </div>
       <div id="refresh-action" class="refresh-action">
@@ -54,6 +55,11 @@
   <main id="main">
     <div class="shell">
       <p id="schedule-warning" class="warning" hidden role="status">共用週報待更新。可先在此瀏覽器查核。 <a href="https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer">維運補跑 ↗</a></p>
+      <div class="refresh-result" id="update-notice" hidden>
+        <p id="update-text" role="status" aria-atomic="true"></p>
+        <button class="button" type="button" id="apply-update">套用更新</button>
+        <button class="button link-button" type="button" id="defer-update">稍後</button>
+      </div>
       <div class="refresh-result" id="refresh-result" hidden>
         <p id="refresh-message" role="status" aria-atomic="true"></p>
         <button class="button" type="button" id="show-changes" hidden>只看這次異動</button>
@@ -81,7 +87,20 @@
       </div>
       <div id="dashboard" hidden>
         <section class="scope" aria-label="統計範圍">
-          <div class="period-line"><h2 id="period"></h2><p id="change-counts"></p></div>
+          <div class="period-line"><h2 id="period"></h2><p id="change-counts"></p>
+            <label class="archive-select select-wrap"><select id="archive" aria-label="歷史週報">
+              <option value="">歷史週報</option>
+            </select></label>
+          </div>
+          <p id="archive-message" role="status" class="caption" hidden></p>
+          <div id="archive-info" hidden>
+            <div class="archive-heading">
+              <strong id="archive-source"></strong>
+              <button type="button" class="button" id="latest-week">依最新資料重算</button>
+            </div>
+            <details id="archive-changes"><summary id="archive-summary"></summary><ul id="archive-list"></ul></details>
+            <p class="caption">封存與最新資料分開保留勾選。切換週次或天數可回到最新資料。</p>
+          </div>
           <div class="scope-flow">
             <div><span id="base-label">全級別</span><strong id="grade-scope"></strong></div>
             <div><span id="match-label">符合篩選</span><strong id="total"></strong></div>
@@ -190,6 +209,7 @@
       </div>
       <div class="report-actions">
         <form method="dialog"><button class="button" id="close-report" autofocus>關閉</button></form>
+        <button type="button" class="button" id="retry-report" hidden>重試失敗項目</button>
         <button type="button" class="button" id="translate-report" hidden disabled>翻譯成繁中</button>
         <button type="button" class="button" id="complete-translation" hidden disabled>翻譯成繁中</button>
         <button type="button" class="button primary" id="save-report" disabled>另存為 PDF</button>

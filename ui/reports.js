@@ -1,5 +1,5 @@
 import { languageCounts, lookupEntry, sourceEntries, translateEntry } from './report-translation.mjs';
-import { fetchAdvisoryReport } from './advisory-report.mjs';
+import { checkReport, detailFields, loadReportBatch } from './advisory-report.mjs';
 import { normalizeProductText } from './catalog.mjs';
 
 const reportDialog = document.getElementById('report-preview');
@@ -13,9 +13,7 @@ const previewTitle = document.getElementById('report-preview-title');
 const saveHint = '在瀏覽器列印視窗選擇「另存為 PDF」。';
 const translationOptions = {sourceLanguage:'en',targetLanguage:'zh-Hant'};
 const translationUnavailable = '本機翻譯無法使用，未譯段落保留原文。';
-const detailFields = [
-  ['summary','說明'], ['workarounds','Workarounds · 暫時因應措施'], ['fixedSoftware','Fixed Software · 修正版本']
-];
+const retryButton = document.getElementById('retry-report');
 const taipei = new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',dateStyle:'short',timeStyle:'short'});
 const formatDate = value => value && Number.isFinite(Date.parse(value)) ? taipei.format(Date.parse(value)) : '未提供';
 const statusBox = document.getElementById('report-status');
@@ -62,6 +60,7 @@ function beginReport(title, line) {
   statusBox.replaceChildren();
   reportContent.classList.remove('compact-overview');
   selectedReport = null;
+  retryButton.hidden = true;
   previewTitle.textContent = title;
   saveButton.disabled = true;
   translateButton.hidden = true;
@@ -223,11 +222,12 @@ function officialSection(label, entries, row, unavailable) {
   section.append(heading, body);
   return section;
 }
-function selectedAdvisory(row, details, sections) {
+function selectedAdvisory(row, details, sections, issue) {
   const article = node('article',undefined,'report-advisory');
   const heading = node('div',undefined,'report-advisory-lead');
   heading.append(node('h3',normalizeProductText(row.title)),reportLink('查看 Cisco 公告原文',row.url),node('p',row.id,'report-muted'));
   heading.append(node('p','選入期間與原因　' + row.selection, 'report-muted'));
+  if (issue) heading.append(node('p',issue,'report-notice'));
   if (!row.productsVerifiedAt && row.impact !== 'Informational') {
     heading.append(node('p','產品分類待複核，請以 Cisco 公告為準。','report-notice'));
   }
@@ -276,13 +276,15 @@ async function localize(groups, dictionary, machine = false) {
 // This navigation lives outside the print surface. A notice may have both machine
 // translation and English text, so count notices once per applicable category.
 function renderReportStatus(view, sections) {
-  const categories = new Map(['繁中','含機器翻譯','保留原文','待查核'].map(label=>[label,[]]));
+  const categories = new Map(['繁中','含機器翻譯','保留原文','缺欄','待查核'].map(label=>[label,[]]));
   sections.forEach((group,index)=>{
     const entries = Object.values(group).flat();
-    if (!view.details[index] || !entries.length) {
+    if (!view.details[index]) {
       categories.get('待查核').push(index);
       return;
     }
+    if (view.check.issues[index]) categories.get('缺欄').push(index);
+    if (!entries.length) return;
     const machine = entries.some(entry=>entry.machine);
     const original = entries.some(entry=>entry.lang==='en');
     if (machine) categories.get('含機器翻譯').push(index);
@@ -300,7 +302,7 @@ function renderReportStatus(view, sections) {
     const top = getComputedStyle(toolbar).position === 'sticky' ? toolbar.getBoundingClientRect().bottom : reportDialog.getBoundingClientRect().top;
     reportDialog.scrollTop += heading.getBoundingClientRect().top - top - 12;
   };
-  summary.append(node('strong',view.rows.length+' 則公告'));
+  summary.append(node('strong',view.rows.length+' 則公告 · 已取得 '+view.check.present+' / '+view.check.total+' 欄'));
   for (const [label,indices] of categories) {
     if (!indices.length) continue;
     const button = node('button',label+' '+indices.length,'button');
@@ -324,7 +326,7 @@ function renderReportStatus(view, sections) {
   }
   statusBox.replaceChildren(summary,links);
   if ([...categories.values()].flat().length > view.rows.length) {
-    statusBox.append(node('p','同一則公告可能同時包含機器譯文與英文。','caption'));
+    statusBox.append(node('p','欄位完整度與翻譯狀態分開計算，同一則公告可出現在多個分類。','caption'));
   }
   statusBox.hidden = false;
 }
@@ -336,17 +338,23 @@ function renderSelectedReport(view, message = '') {
   const mixed = view.showTranslation && pending;
   if (view.showTranslation) {
     const machine = sections.some(group => Object.values(group).some(list => list.some(entry => entry.machine)));
-    const note = (machine ? '本報告含機器翻譯，請以 Cisco 原文為準。' : '繁中譯文僅供參考，請以 Cisco 原文為準。') +
+    const note = '繁中 '+translated+' / '+(translated+pending)+' 段。'+(machine ? '本報告含機器翻譯，請以 Cisco 原文為準。' : '繁中譯文僅供參考，請以 Cisco 原文為準。') +
       (mixed ? '尚有 ' + pending + ' 段保留英文。' : '') +
       (code ? '指令與技術資料保留原文。' : '');
     content.push(node('p', note, 'report-language'));
   }
-  if (view.unavailable) {
-    content.push(node('p',view.unavailable+' 則公告的官方詳細資料暫時無法讀取。已保留公告連結。','report-notice'));
-  }
-  content.push(...view.rows.map((row,index)=>selectedAdvisory(row,view.details[index],sections[index])));
+  const {present,total,issues} = view.check;
+  const missing = issues.filter(Boolean).length - view.unavailable;
+  const notice = '說明、Workarounds、Fixed Software 已取得 '+present+' / '+total+' 欄。' +
+    (missing ? '有 '+missing+' 則缺欄。' : '') +
+    (view.unavailable ? view.unavailable+' 則官方資料待查核，已保留公告連結。' : '');
+  content.push(node('p',notice,present===total ? 'report-muted' : 'report-notice'));
+  content.push(...view.rows.map((row,index)=>selectedAdvisory(row,view.details[index],sections[index],issues[index])));
   reportContent.replaceChildren(...content);
   renderReportStatus(view, sections);
+  retryButton.hidden = !view.unavailable;
+  retryButton.disabled = false;
+  retryButton.textContent = '只重試失敗的 '+view.unavailable+' 則';
   translateButton.hidden = !translated;
   translateButton.disabled = false;
   translateButton.textContent = view.showTranslation ? '切回 Cisco 原文' : '顯示繁中';
@@ -372,7 +380,7 @@ completeButton.addEventListener('click', async () => {
   const request = new AbortController();
   const abort = () => request.abort();
   reportDialog.addEventListener('close', abort, {once:true});
-  completeButton.disabled = translateButton.disabled = saveButton.disabled = true;
+  retryButton.disabled = completeButton.disabled = translateButton.disabled = saveButton.disabled = true;
   progress.textContent = '正在準備繁中翻譯…';
   let translator;
   const current = () => !request.signal.aborted && selectedReport === view && reportDialog.open;
@@ -414,51 +422,67 @@ completeButton.addEventListener('click', async () => {
   }
 });
 
-export async function openSelectedReport(rows) {
-  beginReport('Cisco PSIRT 勾選公告報告', rows.length+' 則公告 · '+taipei.format(Date.now())+' · 台灣時間');
+async function loadSelected(view,indices,retry = false) {
   const request = new AbortController();
   const abort = () => request.abort();
   reportDialog.addEventListener('close',abort,{once:true});
-  let next = 0;
-  let loaded = 0;
-  const dictionary = loadDictionary('./zh-Hant.json');
-  const details = new Array(rows.length).fill(null);
-  const status = () => '正在查核 Cisco 公告 '+loaded+' / '+rows.length;
-  progress.textContent = status();
-  async function loadDetails() {
-    while (!request.signal.aborted && next < rows.length) {
-      const index = next++;
-      try {
-        details[index] = await fetchAdvisoryReport(rows[index],(url,options)=>fetch(url,{
-          ...options,credentials:'omit',signal:AbortSignal.any([options.signal,request.signal])
-        }));
-      } catch {}
-      if (!request.signal.aborted) {
-        loaded++;
-        progress.textContent = status();
-      }
-    }
-  }
-  await Promise.all(Array.from({length:Math.min(4,rows.length)},loadDetails));
-  if (request.signal.aborted) return;
-  const original = details.map(sourceSections);
-  let translated = await localize(original, await dictionary);
-  if (!request.signal.aborted && languageCounts(translated).pending) {
-    translated = await localize(translated, await loadDictionary('./zh-Hant-auto.json'), true);
-  }
-  const counts = languageCounts(translated);
-  let native = false;
-  if (counts.pending && !request.signal.aborted) {
-    try {
-      const available = await globalThis.Translator?.availability(translationOptions);
-      native = ['available','downloadable','downloading'].includes(available);
-    } catch { /* The dictionary and source documents work without a language pack. */ }
-  }
-  reportDialog.removeEventListener('close', abort);
-  if (request.signal.aborted || !reportDialog.open) return;
-  selectedReport = {
-    rows, details, original, translated, native, showTranslation:counts.translated > 0,
-    unavailable:details.filter(item => !item).length
+  const current = () => !request.signal.aborted && selectedReport === view && reportDialog.open;
+  retryButton.disabled = translateButton.disabled = completeButton.disabled = saveButton.disabled = true;
+  const update = count => {
+    if (current()) progress.textContent = (retry ? '正在重試失敗公告 ' : '正在查核 Cisco 公告 ') + count + ' / ' + indices.length;
   };
-  renderSelectedReport(selectedReport);
+  update(0);
+  try {
+    const dictionary = view.dictionary ?? loadDictionary('./zh-Hant.json');
+    const results = await loadReportBatch(view.rows,indices,request.signal,update);
+    const original = results.map(item=>sourceSections(item.detail));
+    view.dictionary = await dictionary;
+    if (!current()) return;
+    let translated = await localize(original,view.dictionary);
+    if (current() && languageCounts(translated).pending) {
+      view.auto ??= await loadDictionary('./zh-Hant-auto.json');
+      translated = await localize(translated,view.auto,true);
+    }
+    if (!current()) return;
+    const wasTranslated = languageCounts(view.translated).translated;
+    for (const [offset,index] of indices.entries()) {
+      view.details[index] = results[offset].detail;
+      view.errors[index] = results[offset].error;
+      view.original[index] = original[offset];
+      view.translated[index] = translated[offset];
+    }
+    view.check = checkReport(view.details,view.errors);
+    view.unavailable = view.check.retry.length;
+    const counts = languageCounts(view.translated);
+    if (counts.pending && !view.native) {
+      try {
+        const available = await globalThis.Translator?.availability(translationOptions);
+        view.native = ['available','downloadable','downloading'].includes(available);
+      } catch { /* The dictionaries and original text still work. */ }
+    }
+    if (!current()) return;
+    if (!wasTranslated) view.showTranslation = counts.translated > 0;
+    renderSelectedReport(view,retry ? '已重試 '+indices.length+' 則，成功 '+(indices.length-view.unavailable)+' 則。' : '');
+    if (retry && retryButton.hidden) saveButton.focus({preventScroll:true});
+  } catch {
+    if (!current()) return;
+    if (retry && view.check) renderSelectedReport(view,'重試中斷，已保留原報告。');
+    else progress.textContent = '報告載入中斷，請關閉後再試。';
+  } finally {
+    reportDialog.removeEventListener('close',abort);
+  }
+}
+
+retryButton.addEventListener('click',()=>{
+  if (!selectedReport || retryButton.disabled || !selectedReport.check.retry.length) return;
+  loadSelected(selectedReport,selectedReport.check.retry,true);
+});
+
+export function openSelectedReport(rows,source = '') {
+  const line = [rows.length+' 則公告',source,'匯出 '+taipei.format(Date.now()),'台灣時間'].filter(Boolean).join(' · ');
+  beginReport('Cisco PSIRT 勾選公告報告',line);
+  selectedReport = {
+    rows,details:[],errors:[],original:[],translated:[],native:false,showTranslation:false
+  };
+  return loadSelected(selectedReport,rows.map((_,index)=>index));
 }

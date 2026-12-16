@@ -146,7 +146,7 @@ html:has(.has-selection) { scroll-padding-bottom:8rem; }
   @bottom-left { content:"Cisco PSIRT"; font:9pt Arial; color:#42576c; }
 }
 @media print {
-  body.printing-report { background: #fff; }
+  body.printing-report { background: #fff; padding-bottom:0; }
   body.printing-report > :not(#report-print) { display: none !important; }
   body.printing-report #report-print {
     display: block; padding: 0; font-size: 10pt;
@@ -156,7 +156,9 @@ html:has(.has-selection) { scroll-padding-bottom:8rem; }
   .compact-overview .report-heading { margin-bottom:.4em; padding-bottom:.45em; }
   .compact-overview .report-heading img { width:88px; height:auto; margin-bottom:.4em; }
   .compact-overview .report-section { margin-top:.55em; }
-  .compact-overview .report-overview-table td { padding:.24em .35em; }
+  .compact-overview .report-products { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .compact-overview .report-overview-table { line-height:1.35; }
+  .compact-overview .report-overview-table td { padding:.22em .35em; }
   .report-detail h4, .report-detail-body p:not(:last-child):has(+ p[lang='zxx']) { break-after:avoid; }
   .report-detail-body { padding:.45em .65em 0; line-height:1.56; }
   .report-detail-body p + p { margin-top:.48em; }

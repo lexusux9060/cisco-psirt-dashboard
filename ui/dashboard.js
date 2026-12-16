@@ -1,3 +1,4 @@
+import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
 import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText } from './catalog.mjs';
 import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot } from './cisco-listing.mjs';
 import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, weekStart } from './summary.mjs';
@@ -7,7 +8,9 @@ const byId = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const watchKey = 'cisco-psirt-favorites';
 const state = { days: 7, week: '', product: '', severity: '', change: '', query: '', sort:'risk', page: 0, watched:new Set() };
-const reportSelection = new Map();
+let reportSelection = new Map();
+const selections = new Map([['',reportSelection]]);
+let archive = null, archiveRequest = null;
 const refreshCacheKey = 'cisco-psirt-pages-report-v1';
 const nodes = { metrics: new Map(), products: new Map(), ring: new Map() };
 const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' });
@@ -115,8 +118,97 @@ function connectChoice(node, action) {
   node.setAttribute('aria-pressed','false');
   node.addEventListener('click',action);
 }
+const activeData = () => archive?.snapshot ?? data;
+const archiveLabel = () => {
+  const version = archive.version.startsWith('v') ? archive.version : '快照 ' + archive.version.slice(0,7);
+  return '發布當時 · ' + version;
+};
+function archiveOptions() {
+  const options = shared?.archives ?? data.archives;
+  return Array.isArray(options) ? options.filter(entry=>isWeek(entry?.week)) : [];
+}
+
+function showArchive(next) {
+  archive = next;
+  const week = next?.week ?? '';
+  if (!selections.has(week)) selections.set(week,new Map());
+  reportSelection = selections.get(week);
+  byId('archive').options[0].text = next ? '返回最新資料' : '歷史週報';
+  byId('archive').value = week;
+  byId('archive-info').hidden = !next;
+  byId('archive-message').hidden = true;
+  byId('refresh').disabled = Boolean(next);
+  byId('local-note').textContent = next ? '回到最新資料後可立即更新' : '立即更新僅適用於此瀏覽器';
+  if (!next) return;
+  byId('refresh-result').hidden = true;
+  byId('archive-source').replaceChildren(document.createTextNode(archiveLabel()+' · '),
+    el('span',null,stampFmt.format(Date.parse(next.snapshot.checkedAt))));
+  const diff = compareWeek(next,data);
+  const list = byId('archive-list');
+  list.replaceChildren();
+  byId('archive-changes').open = false;
+  byId('archive-summary').textContent = diff
+    ? '全週封存 ' + diff.frozen + ' 則，最新重算 ' + diff.current + ' 則 · ' + diff.changes.length + ' 則差異'
+    : '最新資料未完整涵蓋本週，無法比較';
+  for (const {row,reason} of diff?.changes ?? []) {
+    const item = el('li',null,reason+'　');
+    const link = el('a',null,normalizeProductText(row.title));
+    link.href = row.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    item.append(link,el('small',null,'　'+row.id));
+    list.append(item);
+  }
+  if (!list.children.length) list.append(el('li',null,diff ? '本週公告、日期、級別與產品皆相同。' : '請稍後再查。'));
+}
+
+function leaveArchive() {
+  archiveRequest?.abort();
+  archiveRequest = null;
+  byId('archive-message').hidden = true;
+  if (archive) showArchive(null);
+  byId('archive').value = '';
+}
+
+async function selectArchive(week) {
+  archiveRequest?.abort();
+  if (!week) {
+    setFilter('week',state.week);
+    return;
+  }
+  const item = archiveOptions().find(entry=>entry.week===week);
+  if (!item || refreshing) return;
+  const request = archiveRequest = new AbortController();
+  const message = byId('archive-message');
+  message.hidden = false;
+  message.textContent = '正在核對封存週報…';
+  try {
+    const response = await fetch('./data/archives/'+week+'.json',{
+      signal:AbortSignal.any([request.signal,AbortSignal.timeout(15000)]),cache:'no-cache'
+    });
+    if (!response.ok) throw new Error('Archive unavailable');
+    const next = await verifyArchive(await response.arrayBuffer(),item);
+    if (request.signal.aborted) return;
+    state.days = 7;
+    state.week = week;
+    state.page = 0;
+    state.detail = null;
+    pinnedStart = null;
+    panePositions = {};
+    showArchive(next);
+    render(true);
+  } catch {
+    if (request.signal.aborted) return;
+    byId('archive').value = archive?.week ?? '';
+    message.textContent = '未能驗證這份封存，已保留原畫面。請重新選取週報再試。';
+  } finally {
+    if (archiveRequest === request) archiveRequest = null;
+  }
+}
+
 function setFilter(key, value) {
   if (key === 'week' || key === 'days') {
+    leaveArchive();
     state.detail = null;
     pinnedStart = null;
   }
@@ -134,6 +226,11 @@ function setWeeks() {
   for (let i=1;i<=knownWeeks;i++) {
     const start = current-i*7*dayMs;
     select.add(new Option(i===1?'最近完整週':shortRange(start,start+7*dayMs),localKey(start)));
+  }
+  for (const entry of archiveOptions()) {
+    if (![...select.options].some(option=>option.value===entry.week)) {
+      select.add(new Option(entry.week,entry.week));
+    }
   }
   if (![...select.options].some(option=>option.value===state.week)) state.week=select.options[1].value;
   select.value=state.week;
@@ -281,6 +378,11 @@ function initNavigation() {
 }
 
 function init() {
+  byId('archive').addEventListener('change',event=>selectArchive(event.target.value));
+  byId('latest-week').addEventListener('click',()=>{
+    setFilter('week',state.week);
+    byId('archive').focus();
+  });
   setWeeks();
   byId('week').addEventListener('change',e=>setFilter('week',e.target.value));
   for (const p of products) {
@@ -319,7 +421,7 @@ function init() {
   byId('search').addEventListener('input', event => {
     state.query = event.target.value;
     state.page = 0;
-    view = summarize(data, state);
+    view = summarize(activeData(), state);
     renderRecords();
   });
   for (const [id, offset] of [['previous', -1], ['next', 1]]) {
@@ -408,6 +510,7 @@ function init() {
 }
 
 function resetFilters() {
+  leaveArchive();
   pinnedStart = null;
   panePositions = {};
   Object.assign(state, {detail:null, days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'risk', page:0});
@@ -468,7 +571,7 @@ function periodLabel() {
 }
 
 function render(quiet = false) {
-  view = summarize(data, state);
+  view = summarize(activeData(), state);
   const generation = ++dashboardGeneration;
   const {from,until,selected,complete,unknown,allCount} = view;
   for (const name of ['week','product','severity','change','sort']) byId(name).value = state[name];
@@ -485,7 +588,7 @@ function render(quiet = false) {
   byId('base-label').textContent = state.product || state.change ? '條件內全級別' : '期間全級別';
   updateNumber(byId('grade-scope'),displayCount(allCount,complete));
   const message = !complete ? '所選期間尚未完整核對。未能確認的數量以「—」表示。'
-    : data.stale ? '目前顯示上次查核的資料，可按「立即更新」重試。' : '';
+    : activeData().stale ? '目前顯示上次查核的資料，可按「立即更新」重試。' : '';
   byId('warning').textContent = message;
   byId('warning').hidden = !message;
   const classified = view.impact.reduce((sum,item) => sum + item.total,0);
@@ -519,7 +622,7 @@ function render(quiet = false) {
 function plotTrend(from,until,rows,resizing = false, measuredWidth) {
   const step=state.days===7?1:7;
   byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
-  bins = trendBins(data, {from,until,selected:rows}, state.days);
+  bins = trendBins(activeData(), {from,until,selected:rows}, state.days);
   const generation=++plotGeneration;
   cancelAnimationFrame(trendFrame);
   trendFrame = 0;
@@ -649,7 +752,7 @@ function recordDate(label, value) {
 function selectionRows() {
   const matches = new Set(view.matching.map(row => row.id.toLowerCase()));
   const rows = [];
-  for (const row of data.rows) {
+  for (const row of activeData().rows) {
     const key = row.id.toLowerCase();
     const period = reportSelection.get(key);
     if (!period) continue;
@@ -713,7 +816,8 @@ function exportSelection(onlyVisible) {
   const items = selectionRows().filter(item => !onlyVisible || item.visible);
   if (!items.length) return;
   byId('selection-dialog').close();
-  withReports(reports => reports.openSelectedReport(items));
+  const source = (archive ? archiveLabel() : data===local ? '本機查核' : '共用查核')+' · '+stampFmt.format(Date.parse(activeData().checkedAt));
+  withReports(reports => reports.openSelectedReport(items,source));
 }
 
 function createRecord(row, changedWeek = null) {
@@ -802,15 +906,15 @@ function dashboardReport({openDashboardReport}) {
   trend.setAttribute('role','img');
   trend.setAttribute('aria-label','公告發布與更新趨勢');
   openDashboardReport({
-    period:periodLabel(), checkedAt:stampFmt.format(Date.parse(data.checkedAt)),
+    period:periodLabel(), checkedAt:stampFmt.format(Date.parse(activeData().checkedAt)),
     warning:[byId('warning').textContent, unknown ? unknown + ' 則評級待核對' : '',
-      updatePending(shared,Date.now()) ? '共用週報待更新' : ''].filter(Boolean).join(' · '),
+      !archive && updatePending(shared,Date.now()) ? '共用週報待更新' : ''].filter(Boolean).join(' · '),
     filters:[scopeName(),state.severity || '全部級別',state.change || '全部變更'],
     detailDate:state.detail ? detailLabel(state.detail) : '', detailCount:displayCount(view.matching.length,complete),
     allCount:displayCount(view.allCount,complete), query:state.query.trim(), total:displayCount(selected.length,complete)+' 則公告', rows:view.matching, trend,
     trendUnit:byId('trend-unit').textContent, products:view.products,
     impact:view.reportImpact.map(entry => ({...entry,color:ink(entry.name)})),
-    source:data===local ? '本機查核' : '共用查核'
+    source:archive ? archiveLabel() : data===local ? '本機查核' : '共用查核'
   });
 }
 
@@ -825,7 +929,9 @@ function displayReport(report) {
   const first = !data;
   data = report;
   const available = new Set(report.rows.map(row => row.id.toLowerCase()));
-  for (const key of reportSelection.keys()) if (!available.has(key)) reportSelection.delete(key);
+  const latestSelection = selections.get('');
+  for (const key of latestSelection.keys()) if (!available.has(key)) latestSelection.delete(key);
+  setArchives();
   if (first) init();
   else setWeeks();
   showFreshness();
@@ -878,15 +984,101 @@ function showChanges(previous, period) {
   if (!changes.length) return;
   const added = changes.filter(item => !item.prior).length;
   const moved = changes.filter(item => item.moved).length;
-  byId('changes-note').textContent = '本機查核 ' + stampFmt.format(Date.parse(data.checkedAt)) +
+  byId('changes-note').textContent = (data===local ? '本機查核 ' : '共用查核 ') + stampFmt.format(Date.parse(data.checkedAt)) +
     ' · 新增收錄 ' + added + ' 則，修訂 ' + (changes.length-added) + ' 則。含全部週次及產品。' +
     (moved ? '其中 ' + moved + ' 則因再次修訂移出 ' + shortRange(period.from,period.until) + '。' : '');
 }
 
+let pendingUpdate, checking = false, lastCheck = 0;
+function notice(message, next = null) {
+  pendingUpdate = next;
+  byId('resume-update').hidden = true;
+  byId('update-text').textContent = message;
+  byId('update-notice').hidden = !message;
+  byId('apply-update').textContent = next ? '套用更新' : '重新檢查';
+}
+
+// Only poll the small public listing. Never contact Cisco or swap a working view in the background.
+async function checkShared(force = false) {
+  if (document.hidden || refreshing || checking || (!force && Date.now()-lastCheck < 60000)) return;
+  checking = true;
+  lastCheck = Date.now();
+  try {
+    const next = await loadSnapshot();
+    if (refreshing) return;
+    if (!newerSnapshot(next,shared)) {
+      if (!pendingUpdate) notice('');
+      return;
+    }
+    if (data && !newerSnapshot(next,data)) {
+      shared = next;
+      showFreshness();
+      setArchives();
+      notice('');
+      return;
+    }
+    if (!pendingUpdate || newerSnapshot(next,pendingUpdate)) {
+      notice('共用資料已更新至 ' + stampFmt.format(Date.parse(next.checkedAt)) + '。套用後保留篩選與勾選。',next);
+    }
+  } catch {
+    if (!pendingUpdate && !refreshing) notice('無法檢查共用資料。已保留目前畫面。');
+  } finally {
+    checking = false;
+  }
+}
+
+function applyUpdate() {
+  if (refreshing) return;
+  if (!pendingUpdate) {
+    notice('');
+    checkShared(true);
+    return;
+  }
+  const next = pendingUpdate;
+  notice('');
+  if (data && !newerSnapshot(next,data)) return;
+  shared = next;
+  local = null;
+  const existing = archive;
+  const previous = data;
+  const prior = view;
+  archiveRequest?.abort();
+  byId('archive-message').hidden = true;
+  extendDetail(next);
+  displayReport(next);
+  if (existing) showArchive(existing);
+  else {
+    refreshMessage('success','已套用最新共用資料。');
+    if (previous) showChanges(new Map(previous.rows.map(row=>[row.id.toLowerCase(),row])),prior);
+  }
+}
+
+function setArchives() {
+  const select = byId('archive');
+  const items = archiveOptions();
+  select.replaceChildren(new Option(archive ? '返回最新資料' : '歷史週報',''));
+  for (const item of items) {
+    const from = isoStart(item.week);
+    select.add(new Option(item.week.slice(0,4)+' · '+shortRange(from,from+7*dayMs), item.week));
+  }
+  select.value = archive?.week ?? '';
+  select.disabled = refreshing || !items.length;
+}
+
+function extendDetail(report) {
+  if (state.detail && view?.current && state.detail.end === view.until) {
+    const limit = state.days === 7 ? state.detail.start + dayMs : weekStart(state.detail.start) + 7*dayMs;
+    state.detail.end = Math.min(limit, Date.parse(report.coveredThrough));
+  }
+}
+
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
-  if(refreshing)return;
+  if (refreshing || archive) return;
+  leaveArchive();
   refreshing=true;
+  byId('archive').disabled = true;
+  byId('apply-update').disabled = true;
   button.setAttribute('aria-disabled','true');
   label.textContent='更新中…';
   byId('refresh-action').dataset.state='pending';
@@ -900,9 +1092,10 @@ async function refreshNow() {
     const result=mergeCiscoListing(baseline,listing,details);
     const previousPeriod = view;
     local = readSnapshot(result.report);
-    if (state.detail && view?.current && state.detail.end === view.until) {
-      const limit = state.days === 7 ? state.detail.start + dayMs : weekStart(state.detail.start) + 7*dayMs;
-      state.detail.end = Math.min(limit, Date.parse(local.coveredThrough));
+    extendDetail(local);
+    if (pendingUpdate && !newerSnapshot(pendingUpdate,local)) {
+      shared = pendingUpdate;
+      notice('');
     }
     displayReport(local);
     try { localStorage.setItem(refreshCacheKey,JSON.stringify(result.report)); } catch {}
@@ -922,6 +1115,8 @@ async function refreshNow() {
     refreshMessage('error',data?'目前無法向 Cisco 查詢，已保留上次資料。請稍後再試。':'暫時無法讀取公告。請再按一次「立即更新」。');
   } finally {
     refreshing=false;
+    byId('apply-update').disabled = false;
+    if (data) setArchives();
     button.removeAttribute('aria-disabled');
     label.textContent='立即更新';
     byId('refresh-action').dataset.state='idle';
@@ -978,7 +1173,22 @@ async function start(){
   } finally {
     button.disabled = false;
   }
+  byId('apply-update').addEventListener('click',applyUpdate);
+  byId('defer-update').addEventListener('click',()=>{
+    byId('update-notice').hidden = true;
+    byId('resume-update').hidden = !pendingUpdate;
+    if (pendingUpdate) byId('resume-update').focus();
+  });
+  byId('resume-update').addEventListener('click',()=>{
+    byId('resume-update').hidden = true;
+    byId('update-notice').hidden = false;
+    byId('apply-update').focus();
+  });
+  window.addEventListener('focus',()=>checkShared());
+  window.addEventListener('online',()=>checkShared(true));
+  setInterval(()=>checkShared(),15*60000);
   document.addEventListener('visibilitychange', () => {
+    checkShared();
     if (document.hidden || !data) return;
     const now = Date.now();
     showFreshness();

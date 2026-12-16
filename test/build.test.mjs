@@ -15,8 +15,8 @@ test('offline Pages build verifies the release without changing the input checko
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
   t.after(() => rm(temp, {recursive:true, force:true}));
   await mkdir(join(temp, 'data'));
-  const files = ['ui', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
-    'advisory-report.mjs', 'cisco-listing.mjs', 'data/advisories.json'];
+  const files = ['ui', 'VERSION', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
+    'advisory-report.mjs', 'cisco-listing.mjs', 'data/advisories.json', 'data/archives'];
   await Promise.all(files.map(name => cp(new URL('../' + name, import.meta.url), join(temp, name), {recursive:true})));
   const { buildPages } = await import(pathToFileURL(join(temp, 'build-pages.mjs')));
   const saved = await readFile(join(temp, 'data/advisories.json'), 'utf8');
@@ -40,6 +40,14 @@ test('offline Pages build verifies the release without changing the input checko
   }
   const outputReport = readSnapshot(JSON.parse(await output('data/advisories.json')));
   assert.equal(outputReport.rows.length, report.rows.length);
+  assert.ok(outputReport.archives.length >= 1);
+  for (const entry of outputReport.archives) {
+    const archive = await output('data/archives/' + entry.week + '.json');
+    assert.equal(createHash('sha256').update(archive).digest('hex'),entry.sha256);
+  }
+  const firstIndex = outputReport.archives;
+  await buildPages(respond);
+  assert.deepEqual(JSON.parse(await output('data/advisories.json')).archives, firstIndex);
   if (process.env.PSIRT_CHROME) await verifyHome(temp, process.env.PSIRT_CHROME);
 });
 
