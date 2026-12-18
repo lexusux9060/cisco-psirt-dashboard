@@ -49,6 +49,7 @@
       <div id="refresh-action" class="refresh-action">
         <span id="local-note">立即更新僅適用於此瀏覽器</span>
         <div class="report-actions">
+          <button type="button" class="button report-launch" id="report-tools" disabled aria-haspopup="dialog" aria-label="報表與分享">報表<span class="wide-label">與分享</span></button>
           <button type="button" class="button report-launch" id="export-dashboard" disabled aria-label="匯出儀表板 PDF"><span class="wide-label">匯出儀表板 </span>PDF</button>
           <button type="button" class="button primary" id="refresh" aria-describedby="freshness local-note" disabled>
               <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16.5 9a6.5 6.5 0 1 0-1.2 4.8M16.5 4.5V9H12"/></svg>
@@ -60,6 +61,10 @@
   </header>
   <main id="main">
     <div class="shell">
+      <div id="shared-view" class="refresh-result" hidden>
+        <p id="shared-label" role="status"></p>
+        <button id="leave-share" type="button" class="button">返回最新資料</button>
+      </div>
       <p id="schedule-warning" class="warning" hidden role="status">共用週報待更新。可先在此瀏覽器查核。 <a href="https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer">維運補跑 ↗</a></p>
       <div class="refresh-result" id="update-notice" hidden>
         <p id="update-text" role="status" aria-atomic="true"></p>
@@ -183,6 +188,57 @@
       <footer><p>首次發布或 Last Updated 落在所選期間即計入，每則只計一次。兩日皆符合時，趨勢採最後更新日。週一至週日，台灣時間。</p><div><a href="https://www.cisco.com/.well-known/csaf/changes.csv" target="_blank" rel="noopener noreferrer">CSAF 索引</a><a href="https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html" target="_blank" rel="noopener noreferrer">Cisco 評級政策</a></div></footer>
     </div>
   </main>
+  <dialog id="report-hub" class="chooser" aria-labelledby="hub-title">
+    <div class="hub-head">
+      <h2 id="hub-title">報表與分享</h2>
+      <form method="dialog"><button class="button link-button" aria-label="關閉報表與分享">關閉</button></form>
+    </div>
+    <div class="segments" role="group" aria-label="選擇報表功能">
+      <button type="button" data-tool="extract" aria-pressed="true">資料匯出</button>
+      <button type="button" data-tool="compare" aria-pressed="false">週報比較</button>
+      <button type="button" data-tool="share" aria-pressed="false">分享連結</button>
+    </div>
+    <div class="hub-body">
+      <section id="extract-panel" aria-label="資料匯出">
+        <div class="hub-fields">
+          <label class="control">匯出範圍<span class="select-wrap"><select id="file-scope"><option value="matching">目前明細</option><option value="chosen">已選公告</option></select></span></label>
+          <label class="control">每列顯示<span class="select-wrap"><select id="file-format"><option value="advisory">一則公告</option><option value="cve">一個 CVE</option></select></span></label>
+        </div>
+        <p id="file-total" class="hub-primary" role="status"></p>
+        <p id="file-context" class="caption"></p>
+        <p class="caption">Excel 含統計摘要、明細與查詢條件。CSV 僅含明細，保留公告網址。未列 CVE 的公告仍保留一列。</p>
+      </section>
+      <section id="compare-panel" aria-label="週報比較" hidden>
+        <label class="control">比較方式<span class="select-wrap"><select id="compare-mode">
+          <option value="live">兩週比較 · 依目前資料重算</option>
+          <option value="archive">兩週比較 · 各週發布當時</option>
+          <option value="revision">同一週 · 封存與目前資料</option>
+        </select></span></label>
+        <div class="hub-fields">
+          <label id="base-field" class="control">基準週<span class="select-wrap"><select id="base-week"></select></span></label>
+          <label class="control">比較週<span class="select-wrap"><select id="target-week"></select></span></label>
+        </div>
+        <p id="compare-context" class="caption"></p>
+        <p id="compare-total" class="hub-primary" role="status"></p>
+        <div id="compare-result"></div>
+      </section>
+      <section id="share-panel" aria-label="分享連結" hidden>
+        <p class="hub-primary" id="share-title"></p>
+        <p class="caption" id="share-summary"></p>
+        <label id="group-label"><input id="share-group" type="checkbox"> 在網址中列出這些關注產品</label>
+        <label id="query-label"><input id="share-query" type="checkbox"> 在網址中包含搜尋文字</label>
+        <p id="share-note" class="caption"></p>
+        <input id="share-url" aria-label="篩選條件分享連結" type="text" readonly spellcheck="false">
+        <p class="caption">不包含勾選公告、外觀或本機更新。取得連結的人都能查看網址中的條件。</p>
+      </section>
+    </div>
+    <div class="report-actions hub-foot">
+      <span id="file-status" role="status"></span>
+      <button class="button" type="button" id="file-csv">下載 CSV</button>
+      <button class="button primary" type="button" id="file-xlsx">下載 Excel</button>
+      <button class="button primary" type="button" id="copy-url" hidden>複製連結</button>
+    </div>
+  </dialog>
   <dialog id="watch-dialog" class="chooser" aria-labelledby="watch-title">
     <form method="dialog" id="watch-form">
       <h2 id="watch-title">關注產品</h2>

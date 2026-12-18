@@ -125,6 +125,7 @@ export function summarize(data, state, now = Date.now()) {
   const priorComplete = covered(data, previous, priorUntil);
 
   const byProduct = row => {
+    if (state.product === 'group') return row.products.some(product => state.group.includes(product));
     if (state.product === 'watched') return row.products.some(product => state.watched.has(product));
     return !state.product || row.products.includes(state.product);
   };
