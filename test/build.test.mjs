@@ -15,7 +15,7 @@ test('offline Pages build verifies the release without changing the input checko
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
   t.after(() => rm(temp, {recursive:true, force:true}));
   await mkdir(join(temp, 'data'));
-  const files = ['ui', 'VERSION', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
+  const files = ['ui', 'VERSION', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
     'advisory-report.mjs', 'cisco-listing.mjs', 'data/advisories.json', 'data/archives'];
   await Promise.all(files.map(name => cp(new URL('../' + name, import.meta.url), join(temp, name), {recursive:true})));
   const { buildPages } = await import(pathToFileURL(join(temp, 'build-pages.mjs')));
@@ -34,7 +34,7 @@ test('offline Pages build verifies the release without changing the input checko
   const script = html.match(/<script>([\s\S]+?)<\/script>/)[1];
   const hash = createHash('sha256').update(script).digest('base64');
   assert.ok(html.includes("script-src 'self' 'sha256-" + hash + "'"));
-  for (const asset of ['dashboard.js', 'reports.js', 'report-translation.mjs', 'zh-Hant.json',
+  for (const asset of ['dashboard.js', 'reports.js', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
     'zh-Hant-auto.json', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
     assert.ok((await output(asset)).length > 0);
   }
@@ -45,9 +45,15 @@ test('offline Pages build verifies the release without changing the input checko
     const archive = await output('data/archives/' + entry.week + '.json');
     assert.equal(createHash('sha256').update(archive).digest('hex'),entry.sha256);
   }
+  const editionPath = 'data/archives/editions/'+outputReport.edition+'.json';
+  const edition = await output(editionPath);
+  assert.equal(createHash('sha256').update(edition).digest('hex'),outputReport.edition);
+  assert.deepEqual(JSON.parse(edition).rows,outputReport.rows);
+  assert.equal(JSON.parse(edition).archives,undefined);
   const firstIndex = outputReport.archives;
   await buildPages(respond);
   assert.deepEqual(JSON.parse(await output('data/advisories.json')).archives, firstIndex);
+  assert.equal(await output(editionPath),edition);
   if (process.env.PSIRT_CHROME) await verifyHome(temp, process.env.PSIRT_CHROME);
 });
 

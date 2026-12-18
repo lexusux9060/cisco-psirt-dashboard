@@ -8,8 +8,8 @@ import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoLis
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs'];
-const assets = ['styles.css','reports.css','dashboard.js','reports.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs'];
+const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
 
 async function publishArchives(report, out) {
   const dir = 'data/archives/';
@@ -43,6 +43,30 @@ async function publishArchives(report, out) {
   return index;
 }
 
+// Public editions live alongside the weekly archive. No browser cache or user
+// input enters a build. Keep old bytes available to links created before an update.
+async function publishEdition(report, out) {
+  const dir = 'data/archives/editions/';
+  await mkdir(file(dir),{recursive:true});
+  await mkdir(file(out+dir),{recursive:true});
+  const {archives, edition, ...snapshot} = readSnapshot(report);
+  const bytes = JSON.stringify(snapshot)+'\n';
+  const hash = value => createHash('sha256').update(value).digest('hex');
+  const id = hash(bytes);
+  try {
+    await writeFile(file(dir+id+'.json'),bytes,{flag:'wx'});
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+  for (const name of await readdir(file(dir))) {
+    if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+    const content = await readFile(file(dir+name));
+    if (hash(content)+'.json' !== name) throw new Error('Edition checksum mismatch');
+    await writeFile(file(out+dir+name),content);
+  }
+  return id;
+}
+
 export async function buildPages(fetcher = fetch) {
   const [page, bootstrap] = await Promise.all([read('ui/index.html'), read('ui/theme-bootstrap.js')]);
   const script = bootstrap.replace(/\r\n?/g, '\n');
@@ -63,6 +87,7 @@ export async function buildPages(fetcher = fetch) {
     mkdir(file('data/'),{recursive:true})
   ]);
   report.archives = await publishArchives(report,out);
+  report.edition = await publishEdition(report,out);
   const snapshot = JSON.stringify(report) + '\n';
   await Promise.all([
     writeFile(file(out+'index.html'), html),

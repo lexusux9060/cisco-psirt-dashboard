@@ -22,7 +22,7 @@ const timers = new WeakMap();
 let data, trendFrame, trendValues, trendMax, trendWidth;
 let plotGeneration = 0, dashboardGeneration = 0, hasRendered = false, refreshing = false;
 
-let shared, local, view;
+let shared, local, view, edition;
 let showAllProducts = false;
 let loadingReport = false;
 let pageRows = [], changes = [], bins = [];
@@ -118,7 +118,64 @@ function connectChoice(node, action) {
   node.setAttribute('aria-pressed','false');
   node.addEventListener('click',action);
 }
-const activeData = () => archive?.snapshot ?? data;
+const activeData = () => archive?.snapshot ?? edition?.snapshot ?? data;
+const sourceName = () => archive ? archiveLabel() : edition ? '分享版本' : data===local ? '本機查核' : '共用查核';
+
+async function openTools() {
+  try {
+    const {openHub} = await import('./tools.js');
+    const now = edition?.now ?? Date.now();
+    openHub({
+      state:{...state},view,now,selection:selectionRows(),snapshot:activeData(),source:sourceName(),
+      entries:archiveOptions(),archive,live:edition?.snapshot ?? data,
+      liveSource:edition ? '分享版本' : data===local ? '本機查核' : '共用查核',
+      published:edition?.snapshot ?? shared, localOnly:!archive && !edition && data===local,
+      weeks:[...byId('week').options].map(option=>option.value)
+    });
+  } catch {
+    refreshMessage('error','無法開啟報表與分享，請重新載入後再試。');
+  }
+}
+
+function clearShare() {
+  if (byId('shared-view').hidden) return;
+  byId('shared-view').hidden = true;
+  if (location.hash.startsWith('#view=')) history.replaceState(null,'',location.pathname+location.search);
+  if (edition) {
+    edition = null;
+    showArchive(null);
+    setWeeks();
+  }
+}
+
+async function openShare() {
+  try {
+    const {restoreLink} = await import('./share.mjs');
+    const link = await restoreLink(location.hash,archiveOptions());
+    Object.assign(state,link.filters);
+    if (state.product==='group') {
+      byId('product').add(new Option('分享產品（'+state.group.join('、')+'）','group'),1);
+    }
+    byId('search').value = state.query;
+    pinnedStart = state.detail?.start ?? null;
+    if (link.archive) showArchive(link.archive);
+    else {
+      edition = link.edition;
+      if (![...byId('week').options].some(item=>item.value===state.week)) {
+        byId('week').add(new Option(state.week,state.week));
+      }
+      reportSelection = new Map();
+      byId('refresh').disabled = true;
+      byId('local-note').textContent = '回到最新資料後可立即更新';
+    }
+    byId('shared-label').textContent = '分享檢視 · '+stampFmt.format(Date.parse(activeData().checkedAt))+
+      ' 的資料。'+(state.product==='group' ? '產品篩選為 '+state.group.join('、')+'。' : '')+'切換期間可返回最新資料。';
+    render(true);
+  } catch {
+    byId('shared-label').textContent = '未能驗證分享連結或指定版本。以下為預設檢視，未套用分享條件。';
+  }
+  byId('shared-view').hidden = false;
+}
 const archiveLabel = () => {
   const version = archive.version.startsWith('v') ? archive.version : '快照 ' + archive.version.slice(0,7);
   return '發布當時 · ' + version;
@@ -163,6 +220,7 @@ function showArchive(next) {
 }
 
 function leaveArchive() {
+  clearShare();
   archiveRequest?.abort();
   archiveRequest = null;
   byId('archive-message').hidden = true;
@@ -189,6 +247,7 @@ async function selectArchive(week) {
     if (!response.ok) throw new Error('Archive unavailable');
     const next = await verifyArchive(await response.arrayBuffer(),item);
     if (request.signal.aborted) return;
+    clearShare();
     state.days = 7;
     state.week = week;
     state.page = 0;
@@ -460,7 +519,7 @@ function init() {
   byId('search').addEventListener('input', event => {
     state.query = event.target.value;
     state.page = 0;
-    view = summarize(activeData(), state);
+    view = summarize(activeData(), state, edition?.now ?? Date.now());
     bins = trendBins(activeData(),view,state.days);
     updateTrendSearch();
     renderRecords();
@@ -565,7 +624,7 @@ function renderActiveFilters() {
   container.replaceChildren();
   for (const key of ['product','severity','change']) {
     if (!state[key]) continue;
-    const label = state[key] === 'watched' ? '我的關注' : state[key];
+    const label = state[key] === 'watched' ? '我的關注' : state[key] === 'group' ? '分享產品' : state[key];
     const button = el('button', 'button', label + ' ×');
     button.type = 'button';
     button.setAttribute('aria-label', '移除篩選 ' + label);
@@ -605,6 +664,7 @@ function renderProducts() {
 }
 
 function scopeName() {
+  if (state.product === 'group') return state.group.join('、');
   if (state.product === 'watched') return '我的關注（' + [...state.watched].join('、') + '）';
   return state.product || '全部產品';
 }
@@ -616,7 +676,7 @@ function periodLabel() {
 }
 
 function render(quiet = false) {
-  view = summarize(activeData(), state);
+  view = summarize(activeData(), state, edition?.now ?? Date.now());
   const generation = ++dashboardGeneration;
   const {selected,complete,unknown,allCount} = view;
   for (const name of ['week','product','severity','change','sort']) byId(name).value = state[name];
@@ -963,13 +1023,13 @@ function dashboardReport({openDashboardReport}) {
   openDashboardReport({
     period:periodLabel(), checkedAt:stampFmt.format(Date.parse(activeData().checkedAt)),
     warning:[byId('warning').textContent, unknown ? unknown + ' 則評級待核對' : '',
-      !archive && updatePending(shared,Date.now()) ? '共用週報待更新' : ''].filter(Boolean).join(' · '),
+      !archive && !edition && updatePending(shared,Date.now()) ? '共用週報待更新' : ''].filter(Boolean).join(' · '),
     filters:[scopeName(),state.severity || '全部級別',state.change || '全部變更'],
     detailDate:state.detail ? detailLabel(state.detail) : '', detailCount:displayCount(view.matching.length,complete),
     allCount:displayCount(view.allCount,complete), query:state.query.trim(), total:displayCount(selected.length,complete)+' 則公告', rows:view.matching, trend,
     trendUnit:byId('trend-unit').textContent, products:view.products,
     impact:view.reportImpact.map(entry => ({...entry,color:ink(entry.name)})),
-    source:archive ? archiveLabel() : data===local ? '本機查核' : '共用查核'
+    source:sourceName()
   });
 }
 
@@ -994,6 +1054,7 @@ function displayReport(report) {
   byId('dashboard').hidden = false;
   byId('skeleton').hidden = true;
   byId('export-dashboard').disabled = false;
+  byId('report-tools').disabled = false;
   render(true);
 }
 
@@ -1055,7 +1116,7 @@ function notice(message, next = null) {
 
 // Only poll the small public listing. Never contact Cisco or swap a working view in the background.
 async function checkShared(force = false) {
-  if (document.hidden || refreshing || checking || (!force && Date.now()-lastCheck < 60000)) return;
+  if (edition || document.hidden || refreshing || checking || (!force && Date.now()-lastCheck < 60000)) return;
   checking = true;
   lastCheck = Date.now();
   try {
@@ -1129,7 +1190,7 @@ function extendDetail(report) {
 
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
-  if (refreshing || archive) return;
+  if (refreshing || archive || edition) return;
   leaveArchive();
   refreshing=true;
   byId('archive').disabled = true;
@@ -1193,6 +1254,12 @@ async function start(){
   });
   const button=byId('refresh');
   button.addEventListener('click',refreshNow);
+  byId('report-tools').addEventListener('click',openTools);
+  byId('leave-share').addEventListener('click',()=>{
+    leaveArchive();
+    render(true);
+    byId('week').focus();
+  });
   byId('export-dashboard').addEventListener('click', () => withReports(dashboardReport));
   byId('review-selection').addEventListener('click', showSelection);
   byId('export-selected').addEventListener('click', () => {
@@ -1240,6 +1307,22 @@ async function start(){
   } finally {
     button.disabled = false;
   }
+  if (data && location.hash.startsWith('#view=')) {
+    byId('main').inert = true;
+    byId('dashboard').hidden = true;
+    byId('skeleton').hidden = false;
+    button.disabled = true;
+    byId('report-tools').disabled = byId('export-dashboard').disabled = true;
+    await openShare();
+    byId('dashboard').hidden = false;
+    byId('skeleton').hidden = true;
+    byId('main').inert = false;
+    button.disabled = Boolean(edition || archive);
+    byId('report-tools').disabled = byId('export-dashboard').disabled = false;
+  }
+  window.addEventListener('hashchange',()=>{
+    if (location.hash.startsWith('#view=')) location.reload();
+  });
   byId('apply-update').addEventListener('click',applyUpdate);
   byId('defer-update').addEventListener('click',()=>{
     byId('update-notice').hidden = true;
@@ -1256,7 +1339,7 @@ async function start(){
   setInterval(()=>checkShared(),15*60000);
   document.addEventListener('visibilitychange', () => {
     checkShared();
-    if (document.hidden || !data) return;
+    if (document.hidden || !data || edition) return;
     const now = Date.now();
     showFreshness();
     if (byId('week').options[0].value !== localKey(weekStart(now))) {
