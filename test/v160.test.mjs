@@ -19,6 +19,8 @@ const document={document:{title:row.title,tracking:{id:row.id,initial_release_da
 test('explicit CSAF version and model checks distinguish affected, possible, fixed, unknown and revision mismatch',()=>{
   const device={platform:'ASA',version:'9.20.3.4',model:'5500-X'};
   assert.equal(assessAdvisory(document,row,device).state,'affected');
+  const conflicted={...row,evidence:{revision:row.modified,articleNotAffected:['ASA'],conflicts:['ASA']}};
+  assert.equal(assessAdvisory(document,conflicted,device).state,'possible');
   assert.equal(assessAdvisory(document,row,{...device,model:''}).state,'possible');
   assert.equal(assessAdvisory(document,row,{...device,version:'9.20.3.5'}).state,'fixed');
   assert.equal(assessAdvisory(document,row,{...device,version:'9.20.3.6'}).state,'unknown');

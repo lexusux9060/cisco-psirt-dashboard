@@ -779,7 +779,7 @@ function render(quiet = false) {
 }
 function plotTrend(resizing = false, measuredWidth) {
   const step=state.days===7?1:7;
-  byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.trendMode==='first'?'首次／修訂日':'最後活動日');
+  byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
   bins = trendBins(activeData(),view,state.days);
   const generation=++plotGeneration;
   cancelAnimationFrame(trendFrame);

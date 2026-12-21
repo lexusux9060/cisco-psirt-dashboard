@@ -55,6 +55,7 @@ export function openDeviceChecker(snapshot) {
       if(result.firstFixed.length){
         const more=el('details');more.append(el('summary','原廠 First Fixed 資訊'),el('p',result.firstFixed.join('、')));item.append(more);
       }
+      if(result.sourceConflict)item.append(el('p','Cisco 產品來源有差異，請核對原文與型號。','caption'));
       if(result.unavailable)item.append(el('p','原廠資料暫時無法取得，請查看公告。','caption'));
       list.append(item);
     }

@@ -72,8 +72,10 @@ export function assessAdvisory(document,row,input) {
       if(fact?.platforms.includes(device.platform)&&fact.version&&!fact.range&&(!fact.model||!device.model||normalize(fact.model).includes(normalize(device.model))))fixes.add(fact.version+(fact.model?' · '+fact.model:''));
     }
   }
-  const state=affected.length?'affected':possible.length?'possible':safe.length&&unresolved.length===0&&vulnerabilities.length?'fixed':'unknown';
-  return {row,state,affected:[...new Set([...affected,...possible])],firstFixed:[...fixes].slice(0,20),checkedAt:new Date().toISOString()};
+  const evidence=riskInfo(row).evidence;
+  const sourceConflict=(evidence?.articleNotAffected??[]).includes(device.platform)&&(evidence?.conflicts??[]).includes(device.platform);
+  const state=affected.length&&!sourceConflict?'affected':affected.length||possible.length?'possible':safe.length&&unresolved.length===0&&vulnerabilities.length&&!sourceConflict?'fixed':'unknown';
+  return {row,state,affected:[...new Set([...affected,...possible])],firstFixed:[...fixes].slice(0,20),sourceConflict,checkedAt:new Date().toISOString()};
 }
 export function candidateRows(rows,device) {
   return rows.filter(row=>row.impact!=='Informational'&&(row.products.includes(device.platform) || (device.platform==='NX-OS'&&row.products.includes('Nexus')) || riskInfo(row).evidence?.csafProducts?.includes(device.platform)));
