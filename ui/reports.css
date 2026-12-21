@@ -110,12 +110,6 @@ html:has(.has-selection) { scroll-padding-bottom:8rem; }
 }
 .report-email-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
 .report-email-heading h3 { font-size:1rem; }
-.report-email-file { display:grid; gap:.3rem; }
-.report-email-file input { max-width:100%; min-width:0; font:inherit; color:var(--text); }
-.report-email-file input::file-selector-button {
-  border:1px solid var(--control-line); border-radius:var(--radius); background:var(--raised);
-  color:var(--blue); padding:.55rem .7rem; margin-inline-end:.6rem; font:inherit;
-}
 .report-email .report-actions { gap:.4rem; }
 .report-email .caption { color:var(--muted); overflow-wrap:anywhere; }
 #email-attachment-status[data-state="error"], #email-action-status[data-state="error"] { color:var(--warning); }

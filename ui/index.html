@@ -289,17 +289,12 @@
         <h3 id="report-email-title">建立郵件並附加 PDF</h3>
         <button type="button" class="button link-button" id="email-close">收合</button>
       </div>
-      <p>先用「另存為 PDF」儲存這份報告，再選取 PDF。可建立含附件的郵件草稿，或使用系統分享選擇 Outlook 等郵件程式。</p>
-      <label class="report-email-file" for="email-pdf">報告附件
-        <input id="email-pdf" type="file" accept=".pdf,application/pdf">
-      </label>
-      <p id="email-attachment-status" class="caption" role="status" aria-live="polite">尚未選取 PDF。</p>
+      <p id="email-attachment-status" class="caption" role="status" aria-live="polite"></p>
       <div class="report-actions">
         <button class="button primary" type="button" id="email-draft" disabled>下載郵件草稿（含附件）</button>
         <button class="button" type="button" id="email-share" hidden disabled>使用系統分享 PDF</button>
-        <a class="button" id="email-compose">開啟預設郵件（手動附件）</a>
       </div>
-      <p class="caption">開啟下載的 .eml 草稿可保留 PDF 附件。若郵件程式將它顯示為閱讀模式，請使用轉寄或另開新郵件。系統分享須由你選取郵件程式。</p>
+      <p class="caption">PDF 已由網頁自動產生。開啟 .eml 即可編輯郵件；支援系統分享的裝置也可直接選取郵件程式。</p>
       <p id="email-action-status" class="caption" role="status" aria-live="polite"></p>
     </section>
     <div id="report-status" hidden></div>

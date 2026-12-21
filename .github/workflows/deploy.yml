@@ -55,7 +55,7 @@ jobs:
     needs: freshness
     if: needs.freshness.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
     permissions:
@@ -71,6 +71,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+          cache: npm
+      - name: 安裝已鎖定的 PDF 建置依賴
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: 驗證週報與產品分類
         run: node --test
       - uses: actions/configure-pages@v5

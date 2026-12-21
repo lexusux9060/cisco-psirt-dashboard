@@ -1,7 +1,7 @@
 import { languageCounts, lookupEntry, sourceEntries, translateEntry } from './report-translation.mjs';
 import { checkReport, detailFields, loadReportBatch } from './advisory-report.mjs';
 import { normalizeProductText } from './catalog.mjs';
-import { isPdf, makeEmailDraft, mailtoUrl, reportMail } from './email-draft.mjs';
+import { isPdf, makeEmailDraft, reportMail } from './email-draft.mjs';
 
 const reportDialog = document.getElementById('report-preview');
 const reportContent = document.getElementById('report-content');
@@ -22,31 +22,29 @@ let reportTitle;
 let selectedReport;
 const emailButton = document.getElementById('email-report');
 const emailPanel = document.getElementById('report-email-panel');
-const emailFile = document.getElementById('email-pdf');
 const emailDraft = document.getElementById('email-draft');
 const emailShare = document.getElementById('email-share');
-const emailCompose = document.getElementById('email-compose');
 const attachmentStatus = document.getElementById('email-attachment-status');
 const emailStatus = document.getElementById('email-action-status');
-let emailMail = null, attachment = null, attachmentBytes = null, emailGeneration = 0;
+let emailMail = null, emailReport = null, attachment = null, attachmentBytes = null;
+let emailGeneration = 0, generatingEmail = false;
 
 function setEmailPanel(open) {
   emailPanel.hidden = !open;
   emailButton.setAttribute('aria-expanded',String(open));
-  if (open) emailFile.focus();
 }
 
 function resetEmail() {
   emailGeneration++;
-  emailMail = attachment = attachmentBytes = null;
-  emailFile.value = '';
+  generatingEmail = false;
+  emailMail = emailReport = attachment = attachmentBytes = null;
   emailButton.disabled = true;
   emailButton.hidden = true;
+  emailButton.textContent = '以郵件分享';
   setEmailPanel(false);
   emailDraft.disabled = emailShare.disabled = true;
   emailShare.hidden = true;
-  emailCompose.removeAttribute('href');
-  attachmentStatus.textContent = '尚未選取 PDF。';
+  attachmentStatus.textContent = '';
   delete attachmentStatus.dataset.state;
   emailStatus.textContent = '';
   delete emailStatus.dataset.state;
@@ -62,70 +60,94 @@ function emailMessage(text,error = false) {
   emailStatus.dataset.state = error?'error':'ready';
 }
 
-emailButton.addEventListener('click',()=>setEmailPanel(emailPanel.hidden));
-document.getElementById('email-close').addEventListener('click',()=>{
-  setEmailPanel(false);
-  emailButton.focus();
-});
-emailFile.addEventListener('change',async()=>{
-  const generation = ++emailGeneration;
-  attachment = attachmentBytes = null;
-  emailDraft.disabled = emailShare.disabled = true;
-  emailShare.hidden = true;
-  emailMessage('');
-  delete attachmentStatus.dataset.state;
-  const file = emailFile.files?.[0];
-  if (!file || !emailMail) {
-    attachmentStatus.textContent = '尚未選取 PDF。';
-    return;
-  }
-  attachmentStatus.textContent = '正在讀取 PDF…';
-  try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (generation!==emailGeneration) return;
-    if (!isPdf(bytes)) throw new Error('Invalid PDF');
-    attachmentBytes = bytes;
-    attachment = new File([bytes],emailMail.filename,{type:'application/pdf'});
-    attachmentStatus.textContent = '已選取 '+file.name+'（'+Math.ceil(file.size/1024)+' KB）。請確認為目前預覽的 PDF。';
-    emailDraft.disabled = false;
-    emailShare.hidden = !supportsFileShare(attachment);
-    emailShare.disabled = emailShare.hidden;
-  } catch {
-    if (generation!==emailGeneration) return;
-    attachmentStatus.dataset.state = 'error';
-    attachmentStatus.textContent = '無法讀取完整 PDF，請重新選取另存的報告。';
-  }
-});
-emailDraft.addEventListener('click',()=>{
-  if (!emailMail || !attachmentBytes) return;
-  try {
-    const draft = makeEmailDraft(emailMail,attachmentBytes);
-    const url = URL.createObjectURL(draft);
-    const link = node('a');
-    link.href = url;
-    link.download = emailMail.filename.replace(/\.pdf$/i,'.eml');
-    link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-    emailMessage('郵件草稿已準備完成。請開啟下載的 .eml 檔案編輯收件者與內文。');
-  } catch {
-    emailMessage('無法建立郵件草稿，請重新選取 PDF 再試。',true);
-  }
-});
-emailShare.addEventListener('click',async()=>{
-  if (!emailMail || !attachment || !supportsFileShare(attachment)) return;
+function downloadDraft() {
+  const draft = makeEmailDraft(emailMail,attachmentBytes);
+  const url = URL.createObjectURL(draft);
+  const link = node('a');
+  link.href = url;
+  link.download = emailMail.filename.replace(/\.pdf$/i,'.eml');
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  emailMessage('已建立含 PDF 附件的郵件草稿。開啟下載的 .eml 即可在 Outlook 或預設郵件程式編輯。');
+}
+
+async function shareAttachment() {
   const generation = emailGeneration;
   emailShare.disabled = true;
   try {
     await navigator.share({files:[attachment],title:emailMail.subject,text:emailMail.body});
-    if (generation===emailGeneration) emailMessage('已交由系統分享。請在郵件程式確認附件與內容。');
+    if (generation===emailGeneration) emailMessage('已交由系統分享。請選取郵件程式並確認內容。');
   } catch (error) {
-    if (generation===emailGeneration && error?.name!=='AbortError') emailMessage('系統分享無法開啟。可下載含附件的郵件草稿。',true);
+    if (generation!==emailGeneration) return;
+    if (error?.name==='AbortError') emailMessage('已取消系統分享，郵件草稿仍可下載。');
+    else downloadDraft();
   } finally {
     if (generation===emailGeneration) emailShare.disabled = false;
   }
+}
+
+async function prepareEmail() {
+  if (!emailMail || !emailReport || generatingEmail) return;
+  setEmailPanel(true);
+  if (attachmentBytes) {
+    if (supportsFileShare(attachment) && navigator.userActivation?.isActive) await shareAttachment();
+    else downloadDraft();
+    return;
+  }
+  const generation = ++emailGeneration;
+  generatingEmail = true;
+  emailButton.disabled = true;
+  emailButton.textContent = '產生中…';
+  emailDraft.disabled = emailShare.disabled = true;
+  emailShare.hidden = true;
+  emailMessage('');
+  attachmentStatus.textContent = '正在直接產生 PDF 與郵件草稿，首次載入繁中字型可能需要數秒…';
+  delete attachmentStatus.dataset.state;
+  try {
+    const {generateDashboardPdf} = await import('./dashboard-pdf.mjs');
+    const bytes = await generateDashboardPdf(emailReport);
+    if (generation!==emailGeneration || !reportDialog.open || emailPanel.hidden) return;
+    if (!isPdf(bytes)) throw new Error('Invalid PDF');
+    attachmentBytes = bytes;
+    attachment = new File([bytes],emailMail.filename,{type:'application/pdf'});
+    attachmentStatus.textContent = '已附加 '+emailMail.filename+'（'+Math.ceil(bytes.length/1024)+' KB）';
+    emailDraft.disabled = false;
+    emailShare.hidden = !supportsFileShare(attachment);
+    emailShare.disabled = emailShare.hidden;
+    // Native share requires a recent user gesture. For slower first generation,
+    // download the ready-made editable EML with the very same PDF attached.
+    if (!emailShare.hidden && navigator.userActivation?.isActive) await shareAttachment();
+    else downloadDraft();
+  } catch {
+    if (generation!==emailGeneration) return;
+    attachmentStatus.dataset.state = 'error';
+    attachmentStatus.textContent = '暫時無法產生郵件附件 PDF。請重新點選「以郵件分享」重試。';
+  } finally {
+    if (generation===emailGeneration) {
+      generatingEmail = false;
+      emailButton.disabled = false;
+      emailButton.textContent = '以郵件分享';
+    }
+  }
+}
+emailButton.addEventListener('click',prepareEmail);
+document.getElementById('email-close').addEventListener('click',()=>{
+  setEmailPanel(false);
+  if (generatingEmail) {
+    emailGeneration++;
+    generatingEmail = false;
+    emailButton.disabled = false;
+    emailButton.textContent = '以郵件分享';
+  }
+  emailButton.focus();
 });
-emailCompose.addEventListener('click',()=>{
-  emailMessage('已請系統開啟預設郵件程式。請將儲存的報告 PDF 加入附件。');
+emailDraft.addEventListener('click',()=>{
+  if (!emailMail || !attachmentBytes) return;
+  try { downloadDraft(); }
+  catch { emailMessage('無法建立郵件草稿，請再試一次。',true); }
+});
+emailShare.addEventListener('click',()=>{
+  if (emailMail && attachment && supportsFileShare(attachment)) shareAttachment();
 });
 
 function node(tag, text, className) {
@@ -295,8 +317,8 @@ export function openDashboardReport(report) {
   reportContent.append(node('p','首次發布或 Last Updated 落在期間即納入。每則公告只計一次。','report-muted'));
   progress.textContent = saveHint;
   saveButton.disabled = false;
+  emailReport = report;
   emailMail = reportMail(report);
-  emailCompose.href = mailtoUrl(emailMail);
   emailButton.hidden = emailButton.disabled = false;
 }
 

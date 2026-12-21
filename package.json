@@ -1,0 +1,6 @@
+{
+  "devDependencies": {
+    "@expo-google-fonts/noto-sans-tc": "0.4.4",
+    "pdfmake": "0.2.20"
+  }
+}
