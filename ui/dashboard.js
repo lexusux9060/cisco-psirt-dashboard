@@ -1029,7 +1029,7 @@ function createRecord(row, changedWeek = null) {
   const info = el('div','record-products');
   const displayed=row.products.slice(0,4);
   info.append(el('span',null,displayed.join('、')+(row.products.length>4?' 等 '+row.products.length+' 類':'')),detail);
-  if(row.products.length>4)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、'));
+  if(row.products.length>4)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、')));
   content.append(info);
 
   const link = el('a','source-link','查看 Cisco ↗');
