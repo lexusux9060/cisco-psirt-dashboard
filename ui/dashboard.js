@@ -4,12 +4,12 @@ import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, m
 import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
 
 
-import {riskInfo, uniqueCves} from './evidence.mjs';
+import {riskInfo, uniqueCves} from './risk.mjs';
 
 const byId = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const watchKey = 'cisco-psirt-favorites';
-const state = { days: 7, week: '', product: '', severity: '', change: '', query: '', sort:'risk', page: 0, watched:new Set() };
+const state = { days: 7, week: '', product: '', severity: '', change: '', query: '', sort:'priority', trendMode:'first', page: 0, watched:new Set() };
 let reportSelection = new Map();
 const selections = new Map([['',reportSelection]]);
 let archive = null, archiveRequest = null;
@@ -31,6 +31,20 @@ let pageRows = [], changes = [], bins = [];
 let pinnedStart = null;
 let panePositions = {};
 let dismissTooltip = () => {};
+let revisionIndex;
+async function showRevisionHistory(row,container) {
+  if(container.dataset.loaded)return;
+  container.dataset.loaded='true';
+  container.textContent='正在讀取已保留版本…';
+  try {
+    revisionIndex??=fetch('./data/revisions.json',{signal:AbortSignal.timeout(10000)}).then(response=>{if(!response.ok)throw Error();return response.json();}).catch(error=>{revisionIndex=null;throw error;});
+    const index=await revisionIndex;
+    const entries=(index[row.id.toLowerCase()]??[]).filter(e=>e.modified<=row.modified);
+    container.replaceChildren(el('p','caption','公開版本中已留存的修訂。'));
+    for(const entry of entries)container.append(el('p',null,(entry.modified===entry.published?'首次發布':'修訂')+' · '+stampFmt.format(Date.parse(entry.modified))+' · '+(entry.impact??'未評級')));
+    if(!entries.some(e=>e.modified===row.modified))container.append(el('p',null,'目前版本 · '+stampFmt.format(Date.parse(row.modified))));
+  } catch {delete container.dataset.loaded;container.textContent='修訂紀錄暫時無法取得，重新展開可再試。';}
+}
 
 async function withReports(open) {
   // Native imports share one module instance even after several exports.
@@ -273,6 +287,7 @@ function setFilter(key, value) {
     state.detail = null;
     pinnedStart = null;
   }
+  if(key==='trendMode'){state.detail=null;pinnedStart=null;}
   if (key !== 'sort') panePositions = {};
   state[key] = value;
   state.page = 0;
@@ -489,6 +504,11 @@ function init() {
   }
   try { setCompact(localStorage.getItem('psirt-compact-view')==='true'); } catch {}
   compact.addEventListener('click',()=>setCompact(compact.getAttribute('aria-pressed')!=='true'));
+  byId('device-open').addEventListener('click',async()=>{
+    try { (await import('./devices.js')).openDeviceChecker(data ?? activeData()); }
+    catch { refreshMessage('error','設備版本查核暫時無法開啟。'); }
+  });
+  byId('trend-mode').addEventListener('change',event=>setFilter('trendMode',event.target.value));
   byId('worklist-open').addEventListener('click',async()=>{
     try { (await import('./worklist.js')).openWorklist(view.matching,periodLabel()); }
     catch { refreshMessage('error','工作清單暫時無法開啟。'); }
@@ -642,7 +662,7 @@ function resetFilters() {
   leaveArchive();
   pinnedStart = null;
   panePositions = {};
-  Object.assign(state, {detail:null, days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'risk', page:0});
+  Object.assign(state, {detail:null, days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'priority',trendMode:'first', page:0});
   byId('search').value = '';
   render();
 }
@@ -683,8 +703,8 @@ function renderProducts() {
     else setBar();
   });
   const other = view.selected.filter(row=>row.products.includes('其他'));
-  byId('other-note').hidden = nodes.products.get('其他').button.hidden || !other.length ||
-    other.some(row=>row.impact!=='Informational');
+  byId('other-note').hidden = nodes.products.get('其他').button.hidden || !other.length;
+  byId('other-note').textContent=other.some(row=>row.impact!=='Informational')?'其他含未映射的受影響產品，公告詳情可查看原名稱。':'其他為一般資訊通知。';
   if (focused) (focused.hidden ? byId('show-products') : focused).focus({preventScroll:true});
   const button = byId('show-products');
   button.textContent = showAllProducts ? '收合產品清單' : '顯示全部 ' + products.length + ' 個平台';
@@ -708,6 +728,7 @@ function render(quiet = false) {
   const generation = ++dashboardGeneration;
   const {selected,complete,unknown,allCount} = view;
   for (const name of ['week','product','severity','change','sort']) byId(name).value = state[name];
+  byId('trend-mode').value=state.trendMode;
   document.querySelectorAll('[data-range]').forEach(button => button.setAttribute('aria-pressed', state.days === Number(button.dataset.range)));
   renderActiveFilters();
   const total = displayCount(selected.length, complete);
@@ -758,7 +779,7 @@ function render(quiet = false) {
 }
 function plotTrend(resizing = false, measuredWidth) {
   const step=state.days===7?1:7;
-  byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
+  byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.trendMode==='first'?'首次／修訂日':'最後活動日');
   bins = trendBins(activeData(),view,state.days);
   const generation=++plotGeneration;
   cancelAnimationFrame(trendFrame);
@@ -978,15 +999,21 @@ function createRecord(row, changedWeek = null) {
   detail.append(el('p',null,row.id));
   if (row.cves.length) detail.append(el('p', null, row.cves.join('、')));
   detail.append(recordDate('首次發布',row.published), recordDate('最後更新',row.modified));
+  const history=el('details','revision-detail');history.append(el('summary',null,'修訂歷程'));
+  const events=el('div');history.append(events);history.addEventListener('toggle',()=>{if(history.open)showRevisionHistory(row,events);});detail.append(history);
   const evidence = row.impact === 'Informational' && row.products.includes('其他')
     ? '一般資訊通知，未指定產品平台' : row.productEvidence;
   detail.append(el('p',null,'分類依據 · ' + evidence));
   const risk = riskInfo(row);
   if (row.impact !== 'Informational') {
     const line = el('div','risk-evidence');
-    line.append(el('span',risk.known?'known-exploited':'',risk.known?'已知利用':'利用狀態待確認'),
-      el('span',null,risk.score===null?'CVSS 待確認':'CVSS '+risk.score.toFixed(1)),el('span',null,risk.fix));
-    if (risk.conflict.length) line.append(el('span','pending-label','來源差異 · '+risk.conflict.join('、')));
+    if(risk.known)line.append(el('span','known-exploited','已知利用'));
+    if(risk.score!==null)line.append(el('span',null,'CVSS '+risk.score.toFixed(1)));
+    if(risk.evidence?.fixStatus==='available')line.append(el('span','fix-label','有修正資訊'));
+    if(risk.conflict.length)line.append(el('span','pending-label','分類待核對'));
+    detail.append(el('p',null,[risk.exploitation,risk.score===null?'CVSS 待確認':'公告最高 CVSS '+risk.score.toFixed(1),risk.fix].join(' · ')));
+    if(risk.conflict.length)detail.append(el('p',null,'來源差異 · '+risk.conflict.join('、')));
+    if(risk.evidence?.unmappedNames?.length)detail.append(el('p',null,'其他受影響產品 · '+risk.evidence.unmappedNames.join('、')));
     content.append(meta,el('h3',null,title),line);
     if (risk.evidence?.checkedAt || risk.evidence?.articleCheckedAt) detail.append(el('p',null,'證據查核 · '+stampFmt.format(Date.parse(risk.evidence.articleCheckedAt ?? risk.evidence.checkedAt))));
     if (risk.evidence?.articleNote) detail.append(el('p',null,risk.evidence.articleNote));
@@ -996,9 +1023,13 @@ function createRecord(row, changedWeek = null) {
       detail.append(el('p',null,'CSAF 分類 · '+risk.evidence.csafProducts.join('、')),csaf);
     }
     if (risk.evidence?.fixedVersions?.length) detail.append(el('p',null,'CSAF 修正版本 · '+risk.evidence.fixedVersions.join('、')));
+    if(risk.evidence?.articleMode)detail.append(el('p',null,'原文查核 · '+(risk.evidence.articleMode==='product-table'?'已解析產品狀態表':risk.evidence.articleMode==='explicit-prose'?'已解析原文產品說明':'已核對公告修訂')));
+    for(const fix of risk.evidence?.fixPlan??[])detail.append(el('p',null,fix.product+' · '+(fix.state==='cloud-remediated'?'雲端已處理':fix.state==='date-listed'?'列有日期／待確認':'原廠版本資訊')+' · '+fix.detail));
   } else content.append(meta,el('h3',null,title));
   const info = el('div','record-products');
-  info.append(el('span',null,row.products.join('、')),detail);
+  const displayed=row.products.slice(0,4);
+  info.append(el('span',null,displayed.join('、')+(row.products.length>4?' 等 '+row.products.length+' 類':'')),detail);
+  if(row.products.length>4)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、'));
   content.append(info);
 
   const link = el('a','source-link','查看 Cisco ↗');
@@ -1298,14 +1329,16 @@ async function refreshNow() {
     const details=await fetchCiscoProductDetails(baseline,listing);
     const result=mergeCiscoListing(baseline,listing,details);
     const previousPeriod = view;
-    local = readSnapshot(result.report);
+    const {enrichEvidence}=await import('./evidence.mjs');
+    const enriched=await enrichEvidence(result.report,fetch,{limit:8,budgetMs:12000});
+    local = readSnapshot(enriched);
     extendDetail(local);
     if (pendingUpdate && !newerSnapshot(pendingUpdate,local)) {
       shared = pendingUpdate;
       notice('');
     }
     displayReport(local);
-    try { localStorage.setItem(refreshCacheKey,JSON.stringify(result.report)); } catch {}
+    try { localStorage.setItem(refreshCacheKey,JSON.stringify(local)); } catch {}
     const now=Date.now(), week=weekStart(now);
     const newThisWeek=data.rows.some(row=>{
       const previous=priorRows.get(row.id.toLowerCase());

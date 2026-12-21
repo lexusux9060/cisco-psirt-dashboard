@@ -1,5 +1,6 @@
 import { PRODUCTS, SIR, normalizeProductText } from './catalog.mjs';
 import { advisoryActivityInRange } from './cisco-listing.mjs';
+import {riskInfo} from './risk.mjs';
 
 export const dayMs = 86400000;
 const taipeiOffset = 8 * 3600000;
@@ -29,7 +30,9 @@ export function weeklyDue(now) {
 export function updatePending(snapshot, now) {
   const due = weeklyDue(now);
   const latestDue = now < due ? due - 7 * dayMs : due;
+  const start = latestDue - 8*3600000 - 7*dayMs;
   return Boolean(snapshot?.incomplete || snapshot?.backfillPending || snapshot?.stale) ||
+    !(isoStart(snapshot?.coverageStart) <= start) || !(isoStart(snapshot?.revisionCoverageStart) <= start) ||
     !(Date.parse(snapshot?.revisionCoveredThrough) >= latestDue) ||
     !(Date.parse(snapshot?.coveredThrough) >= latestDue);
 }
@@ -71,8 +74,6 @@ function compareRisk(a, b) {
   const rank = row => row.impact ? SIR.indexOf(row.impact) : SIR.length;
   return rank(a) - rank(b);
 }
-
-import {riskInfo} from './evidence.mjs';
 
 export function sortedRecords(rows, sort) {
   return [...rows].sort((a, b) => (sort === 'priority' ? Number(riskInfo(b).known)-Number(riskInfo(a).known) || compareRisk(a,b) || (riskInfo(b).score ?? -1)-(riskInfo(a).score ?? -1) : sort === 'risk' ? compareRisk(a, b) : 0)
@@ -147,7 +148,7 @@ export function summarize(data, state, now = Date.now()) {
   };
   const byImpact = row => !state.severity || row.impact === state.severity;
   const byChange = row => !state.change || row.change === state.change;
-  const rows = inPeriod(data.rows, from, until);
+  const rows = inPeriod(data.rows, from, until).map(row=>state.trendMode==='first'&&row.change==='首次發布'?{...row,activity:Date.parse(row.published)}:row);
   const allGrades = rows.filter(byProduct).filter(byChange);
   const selected = allGrades.filter(byImpact);
   const prior = inPeriod(data.rows, previous, priorUntil).filter(byProduct).filter(byChange);

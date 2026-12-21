@@ -4,7 +4,7 @@ import {readSnapshot} from './cisco-listing.mjs';
 import {isoStart, summarize, trendBins, weekStart} from './summary.mjs';
 
 const validHash = id => /^[a-f0-9]{64}$/.test(id);
-const fields = ['view','edition','archive','week','days','from','until','at','product','severity','change','sort','date','q','group'];
+const fields = ['view','edition','archive','week','days','from','until','at','product','severity','change','sort','date','q','group','activity'];
 const invalid = () => { throw new Error('Invalid shared view'); };
 
 export function shareLink(base, state, snapshot, entry, now, includeQuery = false) {
@@ -15,6 +15,7 @@ export function shareLink(base, state, snapshot, entry, now, includeQuery = fals
     week:state.week, days:state.days, from, until, at:now});
   for (const key of ['product','severity','change','sort']) if (state[key]) params.set(key,state[key]);
   if (state.product==='group') params.set('group',state.group.join('|'));
+  if (state.trendMode==='first') params.set('activity','first');
   if (state.detail) params.set('date',state.detail.start);
   if (includeQuery && state.query.trim()) params.set('q',state.query.trim());
   const url = new URL(base);
@@ -37,10 +38,10 @@ export function parseLink(hash) {
       !isWeek(p.week) || !Number.isSafeInteger(now) || now < isoStart(p.week) || now > 8640000000000000 ||
       !['7','30','90'].includes(p.days) || (p.archive && (p.days !== '7' || isoStart(p.week) >= weekStart(now))) ||
       (p.product && p.product!=='group' && !PRODUCTS.includes(p.product)) || (p.severity && !SIR.includes(p.severity)) ||
-      (p.change && !['首次發布','修訂'].includes(p.change)) || !['updated','risk','priority'].includes(p.sort) ||
+      (p.activity && !['first','latest'].includes(p.activity)) || (p.change && !['首次發布','修訂'].includes(p.change)) || !['updated','risk','priority'].includes(p.sort) ||
       (p.q && (p.q.length > 250 || /[\u0000-\u001f\u007f]/.test(p.q)))) invalid();
   return {params:p,now,filters:{group,week:p.week,days:Number(p.days),product:p.product || '',
-    severity:p.severity || '',change:p.change || '',query:p.q || '',sort:p.sort,detail:null}};
+    severity:p.severity || '',change:p.change || '',query:p.q || '',sort:p.sort,trendMode:p.activity || 'latest',detail:null}};
 }
 
 async function bytesAt(path) {

@@ -50,8 +50,8 @@ test('retry discards all intermediate pages and starts at offset zero',async()=>
 });
 test('shared status distinguishes pending publication from real failures and ignores old runs',()=>{
   const due=Date.parse('2026-12-21T00:00:00Z');
-  const stale={revisionCoveredThrough:'2026-12-18T00:00:00Z',coveredThrough:'2026-12-18T00:00:00Z'};
-  const fresh={revisionCoveredThrough:'2026-12-21T00:08:00Z',coveredThrough:'2026-12-21T00:08:00Z'};
+  const stale={coverageStart:'2026-11-01',revisionCoverageStart:'2026-11-01',revisionCoveredThrough:'2026-12-18T00:00:00Z',coveredThrough:'2026-12-18T00:00:00Z'};
+  const fresh={coverageStart:'2026-11-01',revisionCoverageStart:'2026-11-01',revisionCoveredThrough:'2026-12-21T00:08:00Z',coveredThrough:'2026-12-21T00:08:00Z'};
   const run=(status,conclusion,created_at='2026-12-21T00:07:00Z')=>({status,conclusion,created_at});
   assert.equal(sharedUpdateState(null,due),'unavailable');
   assert.equal(sharedUpdateState(stale,due,[]),'delayed');

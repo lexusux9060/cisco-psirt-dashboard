@@ -25,7 +25,18 @@ const productRules = [
   ['Snort',/\bOpen Source Snort(?:\s*[23])?\b/i],
   ['Secure Workload',/\bSecure Workload\b/i],
   ['Secure Network Analytics',/\bSecure Network Analytics\b/i],
-  ['Intersight',/\bIntersight\b/i]
+  ['Intersight',/\bIntersight\b/i],
+  ['Catalyst Center',/\b(?:Catalyst Center|DNA Center)\b/i],
+  ['MDS 9000',/\bMDS\s*9000\b/i],
+  ['Crosswork',/\bCrosswork\b/i],
+  ['FXOS',/\b(?:FXOS|Firepower eXtensible Operating System)\b/i],
+  ['Smart PHY',/\bSmart PHY\b/i],
+  ['Business Process Automation',/\bBusiness Process Automation\b/i],
+  ['Private 5G',/\bPrivate 5G\b/i],
+  ['NFVIS',/\b(?:NFVIS|Enterprise Network Function Virtualization Infrastructure Software)\b/i],
+  ['Optical Network Controller',/\bOptical Network Controller\b/i],
+  ['Developer Sandbox',/\bDeveloper Sandbox\b/i],
+  ['Webex',/\bWebex\b/i]
 ];
 export const SIR = ['Critical','High','Medium','Low','Informational'];
 export const PRODUCTS = [...productRules.map(([name]) => name), '其他'];

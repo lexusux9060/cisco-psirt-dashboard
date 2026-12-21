@@ -11,7 +11,7 @@ export function advisoryActivityInRange(row, from, until) {
   return published >= from && published < until ? published : null;
 }
 
-function readListingRow(item) {
+export function readListingRow(item) {
   const id = typeof item?.identifier === 'string' ? item.identifier : '';
   const title = typeof item?.title === 'string' ? item.title.trim() : '';
   const first = Date.parse(item?.firstPublished);
@@ -73,18 +73,25 @@ export async function fetchCiscoListing(report, fetcher = fetch, {
   }
 }
 
-async function fetchListingOnce(report, fetcher) {
+export function listingCutoff(report,now=Date.now()) {
   const previousRevisionCheck = Date.parse(report.revisionCoveredThrough);
   const backfill = report.revisionCoverageStart !== report.coverageStart || !Number.isFinite(previousRevisionCheck);
-  const checkpoint = Math.min(Date.now(), previousRevisionCheck);
+  const checkpoint = Math.min(now, previousRevisionCheck);
   const cutoff = backfill
     ? Date.parse(report.coverageStart + 'T00:00:00+08:00')
     : checkpoint - 7 * UTC_DAY;
   if (!Number.isFinite(cutoff)) throw new CiscoListingError('validation','Cisco reporting period is missing',{retryable:false});
+  return {cutoff,backfill};
+}
+
+async function fetchListingOnce(report, fetcher) {
+  const startedAt=Date.now();
+  const {cutoff,backfill}=listingCutoff(report,startedAt);
   const recent = new Map();
   let previousTime;
   let expectedCount;
-  const maximumPages = backfill ? 8 : 3;
+  // Continue over the full bounded history after a large batch or outage.
+  const maximumPages = backfill ? 60 : 30;
   for (let offset = 0; offset < maximumPages * LISTING_PAGE_SIZE; offset += LISTING_PAGE_SIZE) {
     const url = new URL(CISCO_LISTING);
     url.search = new URLSearchParams({
@@ -138,7 +145,7 @@ async function fetchListingOnce(report, fetcher) {
       expectedCount = count;
     }
     if (Date.parse(previousTime) < cutoff || consumed === expectedCount) {
-      return { rows: [...recent.values()], cutoff, checkedAt: new Date().toISOString() };
+      return { rows: [...recent.values()], cutoff, checkedAt: new Date(startedAt).toISOString() };
     }
     if (body.length < LISTING_PAGE_SIZE) throw new CiscoListingError('validation','Cisco listing did not cover the requested period');
   }
@@ -199,7 +206,10 @@ function normalizeRow(input) {
   const review = reviewedProducts.get(row.id.toLowerCase());
   const products = canonicalProducts(row.products ?? []);
   const normalized = { ...row, url: advisoryUrl(row.id), products: products.length ? products : ['其他'] };
-  if (row.evidence?.revision === row.modified) return normalized;
+  if (row.evidence?.revision === row.modified) {
+    if (row.evidence.unmappedNames?.length && !normalized.products.includes('其他')) normalized.products.push('其他');
+    return normalized;
+  }
   const affected = affectedNames.get(row.id.toLowerCase());
   if (affected && affected.modified === row.modified) {
     const verified = tagsFor(affected.names.join(' · '));
@@ -245,8 +255,8 @@ export function readSnapshot(report, {archive = false} = {}) {
     const modified = row?.modified ?? row?.published;
     if (row?.evidence && row.evidence.revision===modified) {
       const e=row.evidence;
-      if (['csafProducts','articleAffected','articleNotAffected','conflicts','fixedVersions','affectedNames'].some(key=>e[key]!=null&&!isList(e[key])) ||
-          ['checkedAt','articleCheckedAt'].some(key=>e[key]!=null&&!isTime(e[key])) ||
+      if (['csafProducts','articleAffected','articleNotAffected','conflicts','fixedVersions','affectedNames','unmappedNames','articleUnmapped','errors'].some(key=>e[key]!=null&&!isList(e[key])) ||
+          ['checkedAt','articleCheckedAt','attemptedAt','retryAt'].some(key=>e[key]!=null&&!isTime(e[key])) ||
           (e.maxCvss!=null&&(!Number.isFinite(e.maxCvss)||e.maxCvss<0||e.maxCvss>10)) ||
           (e.articleNote!=null&&typeof e.articleNote!=='string')) throw new Error('Invalid advisory evidence');
     }

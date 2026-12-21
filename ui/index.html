@@ -42,16 +42,16 @@
     </div>
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
-        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 後更新 · <span id="shared-health" role="status">查核中</span> <button type="button" id="health-open" class="health-link" aria-haspopup="dialog">更新紀錄</button></span></p>
+        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 · <span id="shared-health" role="status">查核中</span> <button type="button" id="health-open" class="health-link" aria-haspopup="dialog">更新紀錄</button></span></p>
         <button type="button" id="resume-update" hidden>查看共用資料更新</button>
         <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
       </div>
       <div id="refresh-action" class="refresh-action">
-        <span id="local-note">立即更新僅適用於此瀏覽器</span>
+        <span id="local-note" class="sr">立即更新僅適用於此瀏覽器</span>
         <div class="report-actions">
           <button type="button" class="button report-launch" id="report-tools" disabled aria-haspopup="dialog" aria-label="報表與分享">報表<span class="wide-label">與分享</span></button>
           <button type="button" class="button report-launch" id="export-dashboard" disabled aria-label="匯出儀表板 PDF"><span class="wide-label">匯出儀表板 </span>PDF</button>
-          <button type="button" class="button primary" id="refresh" aria-describedby="freshness local-note" disabled>
+          <button type="button" class="button primary" id="refresh" title="在目前瀏覽器向 Cisco 立即查核" aria-describedby="freshness local-note" disabled>
               <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16.5 9a6.5 6.5 0 1 0-1.2 4.8M16.5 4.5V9H12"/></svg>
               <span id="refresh-label">立即更新</span>
             </button>
@@ -142,14 +142,14 @@
               <button type="button" class="button link-button" id="back-trend">返回趨勢圖</button>
             </div>
             <div class="list-actions" aria-label="工作清單與檢視">
-              <button type="button" class="button" id="worklist-open" aria-haspopup="dialog">處理工作清單</button>
+              <button type="button" class="button primary" id="device-open" aria-haspopup="dialog">設備版本查核</button>
+              <button type="button" class="button" id="worklist-open" aria-haspopup="dialog">處理清單</button>
               <button type="button" class="button" id="compact-view" aria-pressed="false">精簡檢視</button>
               <button type="button" class="button" id="watch-summary" hidden>我的關注週報</button>
-              <span id="unique-cves" class="caption"></span>
             </div>
             <div class="list-meta">
               <label class="select-page"><input type="checkbox" id="select-page">全選本頁</label>
-              <p id="record-count" role="status"></p>
+              <p id="record-count" role="status"></p><span id="unique-cves" class="caption"></span>
             </div>
             <div class="record-report-bar" id="selection-bar" hidden>
               <p id="report-selection" role="status"></p>
@@ -164,7 +164,7 @@
           <aside id="insights" tabindex="-1" aria-label="公告分析">
             <details open class="surface panel trend" id="trend-panel">
               <summary>公告趨勢</summary>
-              <p class="caption" id="trend-unit"></p>
+              <div class="trend-controls"><p class="caption" id="trend-unit"></p><label class="control"><span class="sr">趨勢日期依據</span><span class="select-wrap"><select id="trend-mode"><option value="first">首次／修訂日</option><option value="latest">最後活動日</option></select></span></label></div>
               <div class="plot" id="plot"></div>
               <div id="trend-picker">
                 <label class="control"><span class="sr">選擇趨勢區間</span><span class="select-wrap"><select id="trend-period"></select></span></label>
@@ -178,7 +178,7 @@
               <summary>受影響產品</summary>
               <p class="caption">依符合條件的公告統計，可跨產品計入。</p>
               <div id="products" class="products-grid"></div>
-              <p id="other-note" hidden>「其他」均為未指定產品平台的 Informational 通知。</p>
+              <p id="other-note" hidden></p>
               <button class="button link-button" id="show-products" type="button" aria-expanded="false">顯示全部平台</button>
             </details>
             <details class="surface panel composition" id="mix-panel">
@@ -198,10 +198,38 @@
     <form method="dialog"><div class="dialog-top"><h2 id="health-title">共用資料更新紀錄</h2><button class="button">關閉</button></div></form>
     <div class="work-dialog-body">
       <p id="health-details" role="status"></p>
-      <p class="caption">每週一 08:00（台灣時間）後更新，週一至週三備援查核。獨立排程會在共用資料逾期時提出補跑。</p>
+      <p class="caption">每週一 08:00（台灣時間）後更新，週一至週三備援查核。獨立排程會在共用資料逾期時提出補跑。首頁立即更新適用於目前瀏覽器。</p>
       <h3>GitHub Actions 執行狀態</h3><ul id="health-runs" class="health-list"></ul>
       <h3>最近成功建置與重試</h3><ul id="health-log" class="health-list"></ul>
     </div>
+  </dialog>
+  <dialog id="device-dialog" class="chooser device-dialog" aria-labelledby="device-title">
+    <form method="dialog"><div class="dialog-top"><h2 id="device-title">設備版本查核</h2><button class="button">關閉</button></div></form>
+    <div class="work-dialog-body">
+      <p class="caption" id="device-coverage"></p>
+      <form id="device-form">
+        <div class="device-fields">
+          <label class="control">產品平台<span class="select-wrap"><select id="device-platform" required></select></span></label>
+          <label class="control">軟體版本<input id="device-version" required placeholder="例如 9.20.3.4" maxlength="80" autocomplete="off"></label>
+          <label class="control">設備型號（選填）<input id="device-model" placeholder="例如 Nexus 9000" maxlength="120" autocomplete="off"></label>
+        </div>
+        <div class="device-actions"><button class="button primary" type="submit" id="device-check">查核版本</button><button class="button" type="button" id="device-cancel" hidden>停止</button><button class="button" type="button" id="device-save">儲存設備</button><a id="device-official" target="_blank" rel="noopener noreferrer">Cisco Software Checker ↗</a></div>
+      </form>
+      <details class="device-inventory"><summary>我的設備</summary>
+        <div class="device-actions">
+          <label class="control"><span class="sr">已儲存設備</span><span class="select-wrap"><select id="device-inventory"></select></span></label>
+          <button type="button" class="button" id="device-remove">移除</button>
+          <label class="button upload-label">匯入 CSV<input id="device-import" type="file" accept=".csv,text/csv" class="sr"></label>
+          <button type="button" class="button" id="device-inventory-export">匯出清單</button>
+        </div>
+        <p class="caption">CSV 欄位 platform、version、model（選填）。設備資料儲存在本機。</p>
+      </details>
+      <p class="caption">僅依目前公告的 Cisco CSAF 明確版本證據查核；仍需核對設備型號、設定與原廠完整版本結果。</p>
+      <p id="device-status" role="status"></p><div id="device-summary" class="device-summary"></div>
+      <label id="device-filter-wrap" class="control" hidden>查看結果<span class="select-wrap"><select id="device-result-filter"><option value="">全部</option><option value="affected">受影響條件</option><option value="possible">可能受影響</option><option value="unknown">待核對</option><option value="fixed">已修正或不受影響</option></select></span></label>
+      <div id="device-results"></div>
+    </div>
+    <div class="work-dialog-footer"><button type="button" class="button" id="device-export" disabled>下載查核 CSV</button></div>
   </dialog>
   <dialog id="worklist-dialog" class="chooser" aria-labelledby="worklist-title">
     <form method="dialog"><div class="dialog-top"><h2 id="worklist-title">處理工作清單</h2><button class="button">關閉</button></div></form>
@@ -209,10 +237,12 @@
       <p id="worklist-period"></p><p class="caption" id="worklist-note" role="status"></p>
       <div class="list-actions">
         <label class="control">處理狀態<select id="worklist-filter"><option value="">全部</option><option>待確認</option><option>評估中</option><option>已處理</option></select></label>
-        <label class="control">資料查核<select id="worklist-evidence"><option value="">全部</option><option value="conflict">來源差異</option><option value="pending">待複核</option></select></label>
+        <label class="control">資料查核<select id="worklist-evidence"><option value="">全部</option><option value="conflict">來源差異</option><option value="pending">待複核</option><option value="exploited">已知利用</option><option value="fix-pending">修正待確認</option><option value="info">一般資訊</option></select></label>
         <label class="control">搜尋<input type="search" id="worklist-search" placeholder="產品、公告 ID、CVE"></label>
       </div>
       <p id="worklist-count" role="status"></p><div id="worklist-rows"></div>
+      <nav id="worklist-pager" class="list-actions" hidden><button type="button" id="worklist-prev" class="button">上一頁</button><button type="button" id="worklist-next" class="button">下一頁</button></nav>
+      <details><summary>處理進度備份</summary><div class="list-actions"><button class="button" type="button" id="worklist-backup">匯出備份</button><label class="button upload-label">匯入備份<input type="file" class="sr" id="worklist-restore" accept=".json,application/json"></label></div></details>
     </div>
     <div class="list-actions work-dialog-footer"><button class="button" id="worklist-csv">下載 CSV</button><button class="button primary" id="worklist-xlsx">下載 Excel</button></div>
   </dialog>
