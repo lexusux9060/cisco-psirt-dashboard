@@ -1,6 +1,7 @@
 import { languageCounts, lookupEntry, sourceEntries, translateEntry } from './report-translation.mjs';
 import { checkReport, detailFields, loadReportBatch } from './advisory-report.mjs';
 import { normalizeProductText } from './catalog.mjs';
+import {riskInfo} from './risk.mjs';
 import { isPdf, makeEmailDraft, reportMail } from './email-draft.mjs';
 
 const reportDialog = document.getElementById('report-preview');
@@ -279,7 +280,12 @@ export function openDashboardReport(report) {
       if (Date.parse(row.modified)>Date.parse(row.published)) dates.append(node('div','最後更新 '+formatDate(row.modified)));
       const products = node('div', row.products.join('、') || '未提供');
       if (!row.productsVerifiedAt && row.impact !== 'Informational') products.append(node('small','分類待複核','report-record-id'));
-      return [title,dates,row.impact??'待確認',products];
+      const risk=riskInfo(row);
+      const grade=node('div',row.impact??'待確認');
+      if(risk.score!==null)grade.append(node('small','CVSS '+risk.score.toFixed(1),'report-record-id'));
+      if(risk.known)grade.append(node('small','已知利用','report-record-id'));
+      if(risk.conflict.length)products.append(node('small','來源差異','report-record-id'));
+      return [title,dates,grade,products];
     });
     advisoryList.append(table(['Cisco 公告','日期（台灣時間）','Impact','產品平台'],rows,'report-table report-overview-table'));
   }

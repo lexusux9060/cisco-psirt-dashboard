@@ -6,11 +6,13 @@ import {fileURLToPath} from 'node:url';
 import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, listingErrorMessage} from './cisco-listing.mjs';
 
 import {enrichEvidence} from './evidence.mjs';
+import {evidenceCounts} from './risk.mjs';
+import {openVulnListing,compareListingSources} from './openvuln.mjs';
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs','evidence.mjs'];
-const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','worklist.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs','evidence.mjs','risk.mjs','health.mjs','devices.mjs'];
+const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','worklist.js','devices.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.webp'];
 
 async function publishArchives(report, out) {
   const dir = 'data/archives/';
@@ -60,16 +62,25 @@ async function publishEdition(report, out) {
     if (error.code !== 'EEXIST') throw error;
   }
   const index = [];
+  const events=new Map();
   for (const name of await readdir(file(dir))) {
     if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
     const content = await readFile(file(dir+name));
     if (hash(content)+'.json' !== name) throw new Error('Edition checksum mismatch');
-    const saved = readSnapshot(JSON.parse(content));
+    const saved = readSnapshot(JSON.parse(content),{archive:true});
+    for(const row of saved.rows){
+      const id=row.id.toLowerCase();
+      if(!events.has(id))events.set(id,new Map());
+      const versions=events.get(id), prior=versions.get(row.modified);
+      if(!prior||saved.checkedAt<prior.observedAt)versions.set(row.modified,{published:row.published,modified:row.modified,observedAt:saved.checkedAt,edition:name.slice(0,-5),impact:row.impact});
+    }
     index.push({id:name.slice(0,-5),checkedAt:saved.checkedAt,coverageStart:saved.coverageStart,coveredThrough:saved.coveredThrough});
     await writeFile(file(out+dir+name),content);
   }
   index.sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt));
   await writeFile(file(out+'data/editions.json'),JSON.stringify(index)+'\n');
+  const revisions=Object.fromEntries([...events].map(([id,versions])=>[id,[...versions.values()].sort((a,b)=>b.modified.localeCompare(a.modified))]));
+  await writeFile(file(out+'data/revisions.json'),JSON.stringify(revisions)+'\n');
   return id;
 }
 
@@ -92,7 +103,9 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   }));
   const startedAt = new Date().toISOString();
   const retries = [];
-  const listing = await fetchCiscoListing(previous,fetcher,{
+  const credentials={id:process.env.CISCO_CLIENT_ID,secret:process.env.CISCO_CLIENT_SECRET};
+  let listing,second={state:'not-configured'};
+  try { listing = await fetchCiscoListing(previous,fetcher,{
     ...retryOptions,
     onRetry:entry=>{
       const {attempt,total,delay,error} = entry;
@@ -100,10 +113,20 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
       console.warn(listingErrorMessage(error)+'; retry '+attempt+'/'+total+' in '+delay+'ms');
       retryOptions.onRetry?.(entry);
     }
-  });
+  }); } catch(error) {
+    if(!credentials.id||!credentials.secret)throw error;
+    listing=await openVulnListing(previous,credentials,fetcher);
+    second={state:'fallback'};
+  }
+  if(credentials.id&&credentials.secret&&second.state!=='fallback'){
+    try {second=compareListingSources(listing,await openVulnListing(previous,credentials,fetcher));}
+    catch {second={state:'unavailable'};}
+  }
   const products = await fetchCiscoProductDetails(previous, listing, fetcher, {budgetMs: 150000});
   const {report:merged,added,revised} = mergeCiscoListing(previous,listing,products);
-  const report = await enrichEvidence(merged,fetcher);
+  const report = await enrichEvidence(merged,fetcher,{limit:100,budgetMs:120000});
+  const counts=evidenceCounts(report.rows);
+  report.sourceChecks={listing:listing.source??'cisco-listing',secondary:second};
   readSnapshot(report);
 
   const out = 'dist/pages/';
@@ -114,7 +137,7 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   report.archives = await publishArchives(report,out);
   report.edition = await publishEdition(report,out);
   const previousHealth = await read('data/update-health.json').then(JSON.parse).catch(()=>[]);
-  const health = [{startedAt,checkedAt:report.checkedAt,completedAt:new Date().toISOString(),retries,added,revised,runId:process.env.GITHUB_RUN_ID ?? null,trigger:process.env.GITHUB_EVENT_NAME ?? 'local',verifiedEvidence:report.rows.filter(r=>r.evidence?.csaf).length,total:report.rows.length},...(Array.isArray(previousHealth)?previousHealth:[])].slice(0,12);
+  const health = [{startedAt,checkedAt:report.checkedAt,completedAt:new Date().toISOString(),retries,added,revised,runId:process.env.GITHUB_RUN_ID ?? null,trigger:process.env.GITHUB_EVENT_NAME ?? 'local',verifiedEvidence:counts.verified,eligibleEvidence:counts.eligible,pendingEvidence:counts.pending,sourceChecks:report.sourceChecks,total:report.rows.length},...(Array.isArray(previousHealth)?previousHealth:[])].slice(0,12);
   const healthBytes = JSON.stringify(health)+'\n';
   await Promise.all([writeFile(file(out+'data/update-health.json'),healthBytes),writeFile(file('data/update-health.json'),healthBytes)]);
   const snapshot = JSON.stringify(report) + '\n';

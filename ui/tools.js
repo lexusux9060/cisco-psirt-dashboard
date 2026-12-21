@@ -1,6 +1,7 @@
 import {archivedWeek, publishedEdition, shareLink} from './share.mjs';
 import {compareReports, comparisonTables, csvText, exportTables, filterRows, rangeLabel, timestamp} from './report-data.mjs';
 import {dayMs, isoStart, localKey, summarize} from './summary.mjs';
+import {riskInfo} from './risk.mjs';
 
 const $ = id=>document.getElementById(id);
 const el = (tag,text)=>{
@@ -46,7 +47,11 @@ function renderComparison({metrics,records,left,right}) {
     link.rel = 'noopener noreferrer';
     item.append(el('strong',label+' · '+row.id),link);
     for (const [name,value] of [['基準',a],['比較',b]]) {
-      if (value) item.append(el('div',name+' · '+(value.impact || '未評級')+' · '+value.products.join('、')+' · '+localKey(Date.parse(value.modified))));
+      if (value) {
+        const risk=riskInfo(value);
+        item.append(el('div',name+' · '+(value.impact || '未評級')+' · '+value.products.join('、')+' · '+localKey(Date.parse(value.modified))));
+        if(type==='updated'&&value.impact!=='Informational')item.append(el('div',name+' · '+(risk.score===null?'CVSS 待確認':'CVSS '+risk.score.toFixed(1))+' · '+risk.exploitation+' · '+risk.fix));
+      }
     }
     details.append(item);
   }

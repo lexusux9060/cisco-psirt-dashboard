@@ -29,7 +29,8 @@ test('search preserves advisory identifiers while normalizing product aliases', 
 test('the previous missed weekly update remains overdue until the next Monday deadline', () => {
   const now = Date.parse('2026-12-14T07:59:59+08:00');
   assert.equal(updatePending({revisionCoveredThrough:'2026-12-06T00:00:00Z'}, now), true);
-  assert.equal(updatePending(report, now), false);
+  assert.equal(updatePending(report, now), true);
+  assert.equal(updatePending({...report,coverageStart:'2026-11-30',revisionCoverageStart:'2026-11-30'}, now), false);
 });
 
 test('snapshot validity covers timestamps, record fields, original Cisco links and legacy dates', async () => {

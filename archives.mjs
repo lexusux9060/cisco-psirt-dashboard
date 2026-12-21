@@ -1,6 +1,7 @@
 import { readSnapshot } from './cisco-listing.mjs';
 import { covered, dayMs, inPeriod, isoStart, localKey, weekStart } from './summary.mjs';
 import { normalizeProductText } from './catalog.mjs';
+import {riskChanges} from './risk.mjs';
 
 const weekMs = 7 * dayMs;
 export const isWeek = value => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
@@ -58,6 +59,7 @@ export function compareWeek(archive, latest) {
       if (before.impact !== after.impact) reasons.push('等級變更');
       if ([...before.products].sort().join() !== [...after.products].sort().join()) reasons.push('產品變更');
       if (before.title !== after.title || [...before.cves].sort().join() !== [...after.cves].sort().join()) reasons.push('公告內容變更');
+      reasons.push(...riskChanges(before,after));
     }
     if (reasons.length) changes.push({row:before,reason:reasons.join('、')});
   }
