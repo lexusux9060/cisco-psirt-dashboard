@@ -104,6 +104,25 @@ html:has(.has-selection) { scroll-padding-bottom:8rem; }
 .report-source-text[lang="zxx"] { font-family:Consolas,monospace; font-size:.88em; white-space:pre-wrap; }
 .report-source-text:lang(zh-Hant) { line-break:strict; }
 .report-toolbar .report-actions { gap:.4rem; }
+.report-email {
+  display:grid; gap:.6rem; padding:.85rem 1.125rem;
+  border-bottom:1px solid var(--line); background:var(--surface); font-size:.875rem;
+}
+.report-email-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; }
+.report-email-heading h3 { font-size:1rem; }
+.report-email-file { display:grid; gap:.3rem; }
+.report-email-file input { max-width:100%; min-width:0; font:inherit; color:var(--text); }
+.report-email-file input::file-selector-button {
+  border:1px solid var(--control-line); border-radius:var(--radius); background:var(--raised);
+  color:var(--blue); padding:.55rem .7rem; margin-inline-end:.6rem; font:inherit;
+}
+.report-email .report-actions { gap:.4rem; }
+.report-email .caption { color:var(--muted); overflow-wrap:anywhere; }
+#email-attachment-status[data-state="error"], #email-action-status[data-state="error"] { color:var(--warning); }
+@media screen and (max-width:34rem) {
+  .report-email { padding:.7rem .75rem; }
+  .report-email .report-actions .button { width:100%; white-space:normal; text-align:center; }
+}
 .report-toolbar .report-actions form { margin:0; }
 .report-section + .report-muted { margin-top: .8em; }
 #report-print { display: none; }
