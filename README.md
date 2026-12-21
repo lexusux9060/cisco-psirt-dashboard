@@ -6,12 +6,14 @@
 
 共用資料以台灣時間週一 08:00 後更新。GitHub Actions 於 08:07 發起查核，另於 08:37、10:37、12:37、16:37 核對公開快照，缺資料才補跑。排程可能延遲。維護者可從 [Actions](https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml) 手動執行。
 
-## 儀表板 PDF 自動附加郵件（v1.4.3）
+## Outlook 直接開啟附件郵件（v1.4.4）
 
-- 點選「匯出儀表板 PDF」後，直接點選「以郵件分享」。網站使用目前預覽的同一份公告資料自動產生完整 PDF（含趨勢、風險、產品、公告連結），再建立含附件的郵件草稿。首次載入 PDF 元件及繁中字型可能需要數秒。
-- 當裝置支援檔案分享且瀏覽器仍有使用者操作權限時，直接開啟系統分享並帶入 PDF；其他情況自動下載含 PDF 附件的 `.eml`。開啟草稿後即可編輯收件者與郵件。也可重新下載草稿或點選「使用系統分享 PDF」。不同郵件程式對草稿格式的支援有所差異。
-- 原「另存為 PDF」仍可使用瀏覽器原生列印。郵件版以程式直接產生可選取文字及公告超連結的 A4 PDF，版面沿用 NTT DATA 色彩與完整資料。瀏覽器安全限制可能要求開啟下載的 .eml，無須另存 PDF 或選取檔案。
-- 所有檔案於瀏覽器本機處理，收件者留白。使用者確認後自行寄送。PDF 產生器 pdfmake 0.2.20 與 Noto Sans TC 字型套件 0.4.4 使用 package-lock.json 固定版本（MIT、SIL OFL）；建置前執行 `npm ci --ignore-scripts`，發布時附授權檔案。
+- Windows 安裝一次本機連接程式後，點選「匯出儀表板 PDF」→「以郵件分享」，網站會直接產生 PDF 並開啟 Outlook Classic 的未寄送郵件編輯視窗，收件者留白。無須下載 EML 或手動選取 PDF；原有「另存為 PDF」繼續使用瀏覽器列印。
+- 首次安裝：從頁面的郵件分享面板下載 `outlook-bridge.pyw`，以 Python 3 在 Windows 執行，確認安裝。亦可執行 `python outlook-bridge.pyw --install`。需要安裝 Outlook Classic。安裝於目前 Windows 帳戶的 LocalAppData，登入時啟動，無須系統管理員權限。
+- 首次分享若瀏覽器顯示本機網路存取權限，允許此儀表板使用本機服務。若被拒絕，檢查 Chrome／Edge 的網站權限、公司限制和連接程式狀態。沒有擅自更改瀏覽器設定。
+- 連接程式僅監聽 `127.0.0.1:32144`，驗證 GitHub Pages origin、版本、記憶體工作階段權杖、MIME 結構及 PDF 檔名，拒絕含收件者的輸入。只以 Outlook 固定命令開啟未寄送草稿，內部暫存會定期清理。無對外網路服務或寄送功能。
+- 檢查 `python outlook-bridge.pyw --status`。停用及移除登入啟動可執行 `python outlook-bridge.pyw --uninstall`。其他作業系統、未安裝 Classic 或公司禁止本機網路存取的環境不能直接開啟 Outlook；原生「另存為 PDF」仍可使用。
+- PDF 產生器 pdfmake 0.2.20 與 Noto Sans TC 字型套件 0.4.4 使用 package-lock.json 固定版本，建置前執行 `npm ci --ignore-scripts`。
 
 ## 更新可靠性（v1.4.1）
 

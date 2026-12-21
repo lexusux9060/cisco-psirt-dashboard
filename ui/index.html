@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BOOTSTRAP_HASH'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sec.cloudapps.cisco.com https://www.cisco.com https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BOOTSTRAP_HASH'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sec.cloudapps.cisco.com https://www.cisco.com https://api.github.com http://127.0.0.1:32144; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <!-- theme-bootstrap -->
   <meta name="description" content="追蹤每週 Cisco PSIRT 安全公告、Impact 與受影響產品。">
@@ -286,15 +286,15 @@
     </div>
     <section id="report-email-panel" class="report-email" aria-labelledby="report-email-title" hidden>
       <div class="report-email-heading">
-        <h3 id="report-email-title">建立郵件並附加 PDF</h3>
+        <h3 id="report-email-title">Outlook 郵件分享</h3>
         <button type="button" class="button link-button" id="email-close">收合</button>
       </div>
       <p id="email-attachment-status" class="caption" role="status" aria-live="polite"></p>
-      <div class="report-actions">
-        <button class="button primary" type="button" id="email-draft" disabled>下載郵件草稿（含附件）</button>
-        <button class="button" type="button" id="email-share" hidden disabled>使用系統分享 PDF</button>
+      <div id="email-setup" hidden>
+        <p>Windows 首次使用須安裝並啟動 Outlook 連接程式，並允許瀏覽器存取本機網路。安裝完成後再點選「以郵件分享」。</p>
+        <a class="button" href="./outlook-bridge.pyw" download="Cisco-PSIRT-Outlook-Connector.pyw">下載連接程式</a>
+        <p class="caption">需要 Python 3 與 Outlook Classic。連接程式僅開啟未寄送的郵件，收件者留白。</p>
       </div>
-      <p class="caption">PDF 已由網頁自動產生。開啟 .eml 即可編輯郵件；支援系統分享的裝置也可直接選取郵件程式。</p>
       <p id="email-action-status" class="caption" role="status" aria-live="polite"></p>
     </section>
     <div id="report-status" hidden></div>
