@@ -29,7 +29,21 @@ export function weeklyDue(now) {
 export function updatePending(snapshot, now) {
   const due = weeklyDue(now);
   const latestDue = now < due ? due - 7 * dayMs : due;
-  return !(Date.parse(snapshot?.revisionCoveredThrough) >= latestDue);
+  return Boolean(snapshot?.incomplete || snapshot?.backfillPending || snapshot?.stale) ||
+    !(Date.parse(snapshot?.revisionCoveredThrough) >= latestDue) ||
+    !(Date.parse(snapshot?.coveredThrough) >= latestDue);
+}
+
+// Published coverage is authoritative. Workflow information is only used to explain a delay.
+export function sharedUpdateState(snapshot, now, runs = []) {
+  if (!snapshot) return 'unavailable';
+  if (!updatePending(snapshot,now)) return 'healthy';
+  const due = weeklyDue(now);
+  const relevant = runs.filter(run=>Date.parse(run.created_at) >= (now<due ? due-7*dayMs : due));
+  if (relevant.some(run=>['queued','in_progress','waiting','requested','pending'].includes(run.status))) return 'running';
+  const latest = relevant.sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0];
+  if (latest?.status==='completed' && ['failure','timed_out','startup_failure','cancelled','action_required'].includes(latest.conclusion)) return 'failed';
+  return 'delayed';
 }
 
 export function inPeriod(rows, from, until) {

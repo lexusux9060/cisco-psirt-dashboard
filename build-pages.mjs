@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing} from './cisco-listing.mjs';
+import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, listingErrorMessage} from './cisco-listing.mjs';
 
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
@@ -67,7 +67,7 @@ async function publishEdition(report, out) {
   return id;
 }
 
-export async function buildPages(fetcher = fetch) {
+export async function buildPages(fetcher = fetch, retryOptions = {}) {
   const [page, bootstrap] = await Promise.all([read('ui/index.html'), read('ui/theme-bootstrap.js')]);
   const script = bootstrap.replace(/\r\n?/g, '\n');
   const hash = createHash('sha256').update(script).digest('base64');
@@ -76,7 +76,10 @@ export async function buildPages(fetcher = fetch) {
     if (error.code !== 'ENOENT') throw error;
     return read('seed.json');
   }));
-  const listing = await fetchCiscoListing(previous,fetcher);
+  const listing = await fetchCiscoListing(previous,fetcher,{
+    onRetry:({attempt,total,delay,error})=>console.warn(listingErrorMessage(error)+'; retry '+attempt+'/'+total+' in '+delay+'ms'),
+    ...retryOptions
+  });
   const products = await fetchCiscoProductDetails(previous, listing, fetcher, {budgetMs: 150000});
   const {report,added,revised} = mergeCiscoListing(previous,listing,products);
   readSnapshot(report);

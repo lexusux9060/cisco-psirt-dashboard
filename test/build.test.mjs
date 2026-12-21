@@ -26,7 +26,7 @@ test('offline Pages build verifies the release without changing the input checko
     firstPublished:first.published, lastPublished:first.modified, cve:first.cves.join(','), totalCount:1}];
   const respond = async url => url.includes('publicationService.x')
     ? Response.json(listing) : new Response(null, {status:503});
-  await assert.rejects(buildPages(async () => Response.json([])));
+  await assert.rejects(buildPages(async () => Response.json([]), {wait:async()=>{}}));
   assert.equal(await readFile(join(temp, 'data/advisories.json'), 'utf8'), saved);
   await buildPages(respond);
   const output = name => readFile(join(temp, 'dist/pages', name), 'utf8');
