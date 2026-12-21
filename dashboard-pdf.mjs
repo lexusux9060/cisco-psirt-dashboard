@@ -98,7 +98,7 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
     heading('受影響產品平台（省略 0 則項目）'),
     ...(products.length?[{table:{widths:Array(productColumns).fill('*'),body:products},layout:tableLayout,fontSize:compact?8.2:10}]:[note('本期無符合條件的產品')]),
     heading('公告明細'),
-    note(report.detailCount+' 則明細'+(limits.length?' · '+limits.join(' · ')+'僅套用於明細':'')),
+    note(report.detailCount+' 則明細'+(Number.isFinite(report.uniqueCves)?' · '+report.uniqueCves+' 個不重複 CVE':'')+(limits.length?' · '+limits.join(' · ')+'僅套用於明細':'')),
     ...(rows.length?[{
       table:{headerRows:1,dontBreakRows:report.rows.every(row=>row.title.length+row.cves.join('').length+row.products.join('').length<1500),
         widths:['*',109,53,91],

@@ -5,11 +5,12 @@ import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, listingErrorMessage} from './cisco-listing.mjs';
 
+import {enrichEvidence} from './evidence.mjs';
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs'];
-const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs','evidence.mjs'];
+const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','worklist.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
 
 async function publishArchives(report, out) {
   const dir = 'data/archives/';
@@ -58,12 +59,17 @@ async function publishEdition(report, out) {
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
+  const index = [];
   for (const name of await readdir(file(dir))) {
     if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
     const content = await readFile(file(dir+name));
     if (hash(content)+'.json' !== name) throw new Error('Edition checksum mismatch');
+    const saved = readSnapshot(JSON.parse(content));
+    index.push({id:name.slice(0,-5),checkedAt:saved.checkedAt,coverageStart:saved.coverageStart,coveredThrough:saved.coveredThrough});
     await writeFile(file(out+dir+name),content);
   }
+  index.sort((a,b)=>b.checkedAt.localeCompare(a.checkedAt));
+  await writeFile(file(out+'data/editions.json'),JSON.stringify(index)+'\n');
   return id;
 }
 
@@ -84,12 +90,20 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     if (error.code !== 'ENOENT') throw error;
     return read('seed.json');
   }));
+  const startedAt = new Date().toISOString();
+  const retries = [];
   const listing = await fetchCiscoListing(previous,fetcher,{
-    onRetry:({attempt,total,delay,error})=>console.warn(listingErrorMessage(error)+'; retry '+attempt+'/'+total+' in '+delay+'ms'),
-    ...retryOptions
+    ...retryOptions,
+    onRetry:entry=>{
+      const {attempt,total,delay,error} = entry;
+      retries.push({attempt,delay,code:error.code,status:error.status ?? null});
+      console.warn(listingErrorMessage(error)+'; retry '+attempt+'/'+total+' in '+delay+'ms');
+      retryOptions.onRetry?.(entry);
+    }
   });
   const products = await fetchCiscoProductDetails(previous, listing, fetcher, {budgetMs: 150000});
-  const {report,added,revised} = mergeCiscoListing(previous,listing,products);
+  const {report:merged,added,revised} = mergeCiscoListing(previous,listing,products);
+  const report = await enrichEvidence(merged,fetcher);
   readSnapshot(report);
 
   const out = 'dist/pages/';
@@ -99,6 +113,10 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   ]);
   report.archives = await publishArchives(report,out);
   report.edition = await publishEdition(report,out);
+  const previousHealth = await read('data/update-health.json').then(JSON.parse).catch(()=>[]);
+  const health = [{startedAt,checkedAt:report.checkedAt,completedAt:new Date().toISOString(),retries,added,revised,runId:process.env.GITHUB_RUN_ID ?? null,trigger:process.env.GITHUB_EVENT_NAME ?? 'local',verifiedEvidence:report.rows.filter(r=>r.evidence?.csaf).length,total:report.rows.length},...(Array.isArray(previousHealth)?previousHealth:[])].slice(0,12);
+  const healthBytes = JSON.stringify(health)+'\n';
+  await Promise.all([writeFile(file(out+'data/update-health.json'),healthBytes),writeFile(file('data/update-health.json'),healthBytes)]);
   const snapshot = JSON.stringify(report) + '\n';
   await Promise.all([
     writeFile(file(out+'index.html'), html),

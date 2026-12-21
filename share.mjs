@@ -37,7 +37,7 @@ export function parseLink(hash) {
       !isWeek(p.week) || !Number.isSafeInteger(now) || now < isoStart(p.week) || now > 8640000000000000 ||
       !['7','30','90'].includes(p.days) || (p.archive && (p.days !== '7' || isoStart(p.week) >= weekStart(now))) ||
       (p.product && p.product!=='group' && !PRODUCTS.includes(p.product)) || (p.severity && !SIR.includes(p.severity)) ||
-      (p.change && !['首次發布','修訂'].includes(p.change)) || !['updated','risk'].includes(p.sort) ||
+      (p.change && !['首次發布','修訂'].includes(p.change)) || !['updated','risk','priority'].includes(p.sort) ||
       (p.q && (p.q.length > 250 || /[\u0000-\u001f\u007f]/.test(p.q)))) invalid();
   return {params:p,now,filters:{group,week:p.week,days:Number(p.days),product:p.product || '',
     severity:p.severity || '',change:p.change || '',query:p.q || '',sort:p.sort,detail:null}};
@@ -55,18 +55,22 @@ export async function archivedWeek(entries, week) {
   return verifyArchive(await bytesAt(week),entry);
 }
 
+export async function publishedEdition(id) {
+  if (!validHash(id)) invalid();
+  const bytes = await bytesAt('editions/'+id);
+  const digest = await crypto.subtle.digest('SHA-256',bytes);
+  const actual = Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+  if (actual !== id) invalid();
+  return {...readSnapshot(JSON.parse(new TextDecoder().decode(bytes)),{archive:true}),edition:id};
+}
+
 export async function restoreLink(hash, entries) {
   const {params:p,now,filters} = parseLink(hash);
   let archive = null, edition = null;
   if (p.archive) {
     archive = await archivedWeek(entries.filter(item=>item.sha256 === p.archive),p.week);
   } else {
-    const bytes = await bytesAt('editions/'+p.edition);
-    const digest = await crypto.subtle.digest('SHA-256',bytes);
-    const id = Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
-    if (id !== p.edition) invalid();
-    const snapshot = readSnapshot(JSON.parse(new TextDecoder().decode(bytes)),{archive:true});
-    edition = {snapshot:{...snapshot,edition:id},now};
+    edition = {snapshot:await publishedEdition(p.edition),now};
   }
   const snapshot = (archive ?? edition).snapshot;
   const view = summarize(snapshot,filters,now);

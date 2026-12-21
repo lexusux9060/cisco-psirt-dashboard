@@ -4,6 +4,8 @@ import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, m
 import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
 
 
+import {riskInfo, uniqueCves} from './evidence.mjs';
+
 const byId = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const watchKey = 'cisco-psirt-favorites';
@@ -388,6 +390,8 @@ function renderDetailScope() {
   byId('jump').toggleAttribute('data-clear',noResults && Boolean(query || state.detail));
   byId('jump').textContent = noResults && query ? '清除明細搜尋' :
     noResults && state.detail ? '移除日期限制' : '查看明細 ↓';
+  byId('unique-cves').textContent = (complete?'':'已核對 ') + uniqueCves(matching)+' 個不重複 CVE';
+  byId('watch-summary').hidden = !state.watched.size;
   byId('record-count').textContent = (state.severity || '全級別') + ' · ' + total + ' 則' +
     (query ? '符合搜尋（僅篩明細）' : '') + (matching.length > 8 ? ' · 每頁 8 則' : '');
 }
@@ -476,6 +480,30 @@ function initNavigation() {
 }
 
 function init() {
+  const compact = byId('compact-view');
+  function setCompact(enabled) {
+    byId('records').classList.toggle('compact-records',enabled);
+    compact.setAttribute('aria-pressed',String(enabled));
+    compact.textContent = enabled ? '詳細檢視' : '精簡檢視';
+    try { localStorage.setItem('psirt-compact-view',String(enabled)); } catch {}
+  }
+  try { setCompact(localStorage.getItem('psirt-compact-view')==='true'); } catch {}
+  compact.addEventListener('click',()=>setCompact(compact.getAttribute('aria-pressed')!=='true'));
+  byId('worklist-open').addEventListener('click',async()=>{
+    try { (await import('./worklist.js')).openWorklist(view.matching,periodLabel()); }
+    catch { refreshMessage('error','工作清單暫時無法開啟。'); }
+  });
+  byId('health-open').addEventListener('click',async()=>{
+    try {
+      await checkWorkflowStatus();
+      (await import('./worklist.js')).openHealth(shared,workflowRuns);
+    } catch { refreshMessage('error','更新紀錄暫時無法開啟。'); }
+  });
+  byId('watch-summary').addEventListener('click',()=>{
+    if (archive || edition) { setFilter('product','watched'); return; }
+    state.days=7;
+    setFilter('product','watched');
+  });
   byId('archive').addEventListener('change',event=>selectArchive(event.target.value));
   byId('latest-week').addEventListener('click',()=>{
     setFilter('week',state.week);
@@ -953,9 +981,25 @@ function createRecord(row, changedWeek = null) {
   const evidence = row.impact === 'Informational' && row.products.includes('其他')
     ? '一般資訊通知，未指定產品平台' : row.productEvidence;
   detail.append(el('p',null,'分類依據 · ' + evidence));
+  const risk = riskInfo(row);
+  if (row.impact !== 'Informational') {
+    const line = el('div','risk-evidence');
+    line.append(el('span',risk.known?'known-exploited':'',risk.known?'已知利用':'利用狀態待確認'),
+      el('span',null,risk.score===null?'CVSS 待確認':'CVSS '+risk.score.toFixed(1)),el('span',null,risk.fix));
+    if (risk.conflict.length) line.append(el('span','pending-label','來源差異 · '+risk.conflict.join('、')));
+    content.append(meta,el('h3',null,title),line);
+    if (risk.evidence?.checkedAt || risk.evidence?.articleCheckedAt) detail.append(el('p',null,'證據查核 · '+stampFmt.format(Date.parse(risk.evidence.articleCheckedAt ?? risk.evidence.checkedAt))));
+    if (risk.evidence?.articleNote) detail.append(el('p',null,risk.evidence.articleNote));
+    if (risk.evidence?.csafProducts?.length) {
+      const csaf = el('a',null,'CSAF 原始證據 ↗');
+      csaf.href = row.url+'/csaf/'+row.id+'.json'; csaf.target='_blank'; csaf.rel='noopener noreferrer';
+      detail.append(el('p',null,'CSAF 分類 · '+risk.evidence.csafProducts.join('、')),csaf);
+    }
+    if (risk.evidence?.fixedVersions?.length) detail.append(el('p',null,'CSAF 修正版本 · '+risk.evidence.fixedVersions.join('、')));
+  } else content.append(meta,el('h3',null,title));
   const info = el('div','record-products');
   info.append(el('span',null,row.products.join('、')),detail);
-  content.append(meta,el('h3',null,title),info);
+  content.append(info);
 
   const link = el('a','source-link','查看 Cisco ↗');
   link.href = row.url;
@@ -1026,7 +1070,7 @@ function dashboardReport({openDashboardReport}) {
       !archive && !edition && updatePending(shared,Date.now()) ? '共用週報待更新' : ''].filter(Boolean).join(' · '),
     filters:[scopeName(),state.severity || '全部級別',state.change || '全部變更'],
     detailDate:state.detail ? detailLabel(state.detail) : '', detailCount:displayCount(view.matching.length,complete),
-    allCount:displayCount(view.allCount,complete), query:state.query.trim(), total:displayCount(selected.length,complete)+' 則公告', rows:view.matching, trend,
+    allCount:displayCount(view.allCount,complete), uniqueCves:uniqueCves(view.matching), query:state.query.trim(), total:displayCount(selected.length,complete)+' 則公告', rows:view.matching, trend,
     trendUnit:byId('trend-unit').textContent, products:view.products,
     impact:view.reportImpact.map(entry => ({...entry,color:ink(entry.name)})),
     source:sourceName()
@@ -1330,6 +1374,7 @@ async function start(){
   local = readRefreshCache();
   try {
     shared = await loadSnapshot();
+    lastCheck = Date.now();
     const newer = local && Date.parse(local.revisionCoveredThrough) > Date.parse(shared.revisionCoveredThrough);
     if (newer) {
       const official = new Map(shared.rows.map(row => [row.id.toLowerCase(),row]));

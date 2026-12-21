@@ -9,6 +9,8 @@ on:
     - cron: '7 0 * * 1'
     # Recovery checks at 08:37, 10:37, 12:37, and 16:37 Taipei.
     - cron: '37 0,2,4,8 * * 1'
+    # Continue recovering after a full Monday outage.
+    - cron: '37 0,4 * * 2,3'
 
 concurrency:
   group: github-pages
@@ -42,6 +44,8 @@ jobs:
               monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
               publish = !(Date.parse(data.revisionCoveredThrough) >= monday.getTime()) ||
                 !data.rows?.length || data.incomplete || data.stale || data.backfillPending ||
+                !(Date.parse(data.coverageStart+'T00:00:00+08:00') <= monday.getTime()-7*86400000-8*3600000) ||
+                !(Date.parse(data.revisionCoverageStart+'T00:00:00+08:00') <= monday.getTime()-7*86400000-8*3600000) ||
                 !(Date.parse(data.coveredThrough) >= monday.getTime());
             } catch {
               console.log('Public snapshot could not be verified, running the recovery build.');
@@ -82,7 +86,7 @@ jobs:
       - name: 保留本次公告資料
         shell: bash
         run: |
-          git add data/advisories.json data/archives/
+          git add data/advisories.json data/archives/ data/update-health.json
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
               commit -m 'Update Cisco PSIRT snapshot'

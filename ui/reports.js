@@ -268,7 +268,7 @@ export function openDashboardReport(report) {
   }
   const advisoryList = node('div');
   const limits = [report.detailDate, report.query ? '搜尋「'+report.query+'」' : ''].filter(Boolean);
-  advisoryList.append(node('p',report.detailCount + ' 則明細' +
+  advisoryList.append(node('p',report.detailCount + ' 則明細' + (Number.isFinite(report.uniqueCves)?' · '+report.uniqueCves+' 個不重複 CVE':'') +
     (limits.length ? ' · ' + limits.join(' · ') + '僅套用於明細' : ''),'report-muted'));
   if (report.rows.length) {
     const rows = report.rows.map(row => {

@@ -72,8 +72,10 @@ function compareRisk(a, b) {
   return rank(a) - rank(b);
 }
 
+import {riskInfo} from './evidence.mjs';
+
 export function sortedRecords(rows, sort) {
-  return [...rows].sort((a, b) => (sort === 'risk' ? compareRisk(a, b) : 0)
+  return [...rows].sort((a, b) => (sort === 'priority' ? Number(riskInfo(b).known)-Number(riskInfo(a).known) || compareRisk(a,b) || (riskInfo(b).score ?? -1)-(riskInfo(a).score ?? -1) : sort === 'risk' ? compareRisk(a, b) : 0)
     || b.activity - a.activity || a.id.localeCompare(b.id));
 }
 
