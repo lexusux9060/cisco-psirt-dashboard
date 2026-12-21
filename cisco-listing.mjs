@@ -18,7 +18,7 @@ function readListingRow(item) {
   const last = Date.parse(item?.lastPublished);
   const impact = SIR.find(value => value.toLowerCase() === String(item?.severity ?? '').trim().toLowerCase()) ?? null;
   if (!/^cisco-sa-[a-z\d.-]+$/i.test(id) || !title || !Number.isFinite(first) || !Number.isFinite(last) || first > last) {
-    throw new Error('Unexpected Cisco publication metadata');
+    throw new CiscoListingError('validation','Unexpected Cisco publication metadata');
   }
   return {
     id, title, impact,
@@ -29,14 +29,51 @@ function readListingRow(item) {
   };
 }
 
-export async function fetchCiscoListing(report, fetcher = fetch) {
+export class CiscoListingError extends Error {
+  constructor(code, message, {retryable = true, status} = {}) {
+    super(message);
+    this.name = 'CiscoListingError';
+    this.code = code;
+    this.retryable = retryable;
+    this.status = status;
+  }
+}
+
+export function listingErrorMessage(error) {
+  if (error?.code === 'timeout') return 'Cisco 查詢逾時';
+  if (error?.code === 'network') return '無法連線至 Cisco（可能為網路或瀏覽器限制）';
+  if (error?.code === 'http') return 'Cisco 服務回應 HTTP ' + error.status;
+  if (error?.code === 'validation') return 'Cisco 公告清單驗證未通過';
+  return '資料讀取或處理失敗';
+}
+
+// Retry the whole listing so partial pages from different attempts never mix.
+export async function fetchCiscoListing(report, fetcher = fetch, {
+  delays = [1000, 2000, 4000], wait = ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+  onRetry = ()=>{}
+} = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchListingOnce(report,fetcher);
+    } catch (error) {
+      const failure = error instanceof CiscoListingError ? error :
+        new CiscoListingError('validation', 'Cisco listing validation failed', {retryable:false});
+      if (!failure.retryable || attempt >= delays.length) throw failure;
+      const delay = delays[attempt];
+      onRetry({attempt:attempt+2, total:delays.length+1, delay, error:failure});
+      await wait(delay);
+    }
+  }
+}
+
+async function fetchListingOnce(report, fetcher) {
   const previousRevisionCheck = Date.parse(report.revisionCoveredThrough);
   const backfill = report.revisionCoverageStart !== report.coverageStart || !Number.isFinite(previousRevisionCheck);
   const checkpoint = Math.min(Date.now(), previousRevisionCheck);
   const cutoff = backfill
     ? Date.parse(report.coverageStart + 'T00:00:00+08:00')
     : checkpoint - 7 * UTC_DAY;
-  if (!Number.isFinite(cutoff)) throw new Error('Cisco reporting period is missing');
+  if (!Number.isFinite(cutoff)) throw new CiscoListingError('validation','Cisco reporting period is missing',{retryable:false});
   const recent = new Map();
   let previousTime;
   let expectedCount;
@@ -46,23 +83,40 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
     url.search = new URLSearchParams({
       publicationTypeIDs: '1', offset: String(offset), limit: String(LISTING_PAGE_SIZE), sort: '-last_published', criteria: 'exact'
     });
-    const response = await fetcher(url.href, {
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(ciscoTimeoutMs)
-    });
-    if (!response.ok) throw new Error('Cisco listing HTTP ' + response.status);
-    const body = await response.json();
+    let response;
+    try {
+      response = await fetcher(url.href, {
+        credentials: 'omit', cache: 'no-store',
+        signal: AbortSignal.timeout(ciscoTimeoutMs)
+      });
+    } catch (error) {
+      const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
+        ['UND_ERR_CONNECT_TIMEOUT','UND_ERR_HEADERS_TIMEOUT','UND_ERR_BODY_TIMEOUT','ETIMEDOUT'].includes(error?.cause?.code);
+      throw new CiscoListingError(timeout?'timeout':'network',timeout?'Cisco listing timed out':'Cisco listing connection failed');
+    }
+    if (!response.ok) {
+      const status = response.status;
+      throw new CiscoListingError('http','Cisco listing HTTP '+status,{
+        status,retryable:status===408 || status===429 || status>=500
+      });
+    }
+    let body;
+    try {
+      body = await response.json();
+    } catch (error) {
+      const timeout = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+      throw new CiscoListingError(timeout?'timeout':'validation',timeout?'Cisco response timed out':'Cisco response is not a valid JSON listing');
+    }
     if (!Array.isArray(body) || !body.length || body.length > LISTING_PAGE_SIZE) {
-      throw new Error('Cisco listing returned an unexpected page');
+      throw new CiscoListingError('validation','Cisco listing returned an unexpected page');
     }
     const rows = body.map(readListingRow);
     for (const row of rows) {
-      if (previousTime && row.modified > previousTime) throw new Error('Cisco listing was not sorted by revision time');
+      if (previousTime && row.modified > previousTime) throw new CiscoListingError('validation','Cisco listing was not sorted by revision time');
       previousTime = row.modified;
       if (Date.parse(row.modified) < cutoff) continue;
       const key = row.id.toLowerCase();
-      if (recent.has(key)) throw new Error('Cisco listing has overlapping results');
+      if (recent.has(key)) throw new CiscoListingError('validation','Cisco listing has overlapping results');
       recent.set(key, row);
     }
     // A missing count cannot establish completeness on a short page.
@@ -71,16 +125,16 @@ export async function fetchCiscoListing(report, fetcher = fetch) {
     const consumed = offset + body.length;
     if (Number.isSafeInteger(count) && count > 0) {
       if (count < consumed || (expectedCount !== undefined && count !== expectedCount)) {
-        throw new Error('Cisco listing count changed during pagination');
+        throw new CiscoListingError('validation','Cisco listing count changed during pagination');
       }
       expectedCount = count;
     }
     if (Date.parse(previousTime) < cutoff || consumed === expectedCount) {
       return { rows: [...recent.values()], cutoff, checkedAt: new Date().toISOString() };
     }
-    if (body.length < LISTING_PAGE_SIZE) throw new Error('Cisco listing did not cover the requested period');
+    if (body.length < LISTING_PAGE_SIZE) throw new CiscoListingError('validation','Cisco listing did not cover the requested period');
   }
-  throw new Error('Cisco listing did not reach the last verified period');
+  throw new CiscoListingError('validation','Cisco listing did not reach the last verified period');
 }
 
 // Verified against the affected product tables at advisoryUrl(id). A new revision

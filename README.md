@@ -4,7 +4,14 @@
 
 以台灣時間統計首次發布或最後更新在期間內的 Cisco 公告，公告 ID 只計一次。兩者皆符合時，變更歸為首次發布，趨勢採最後更新日。產品可重複計入，IOS XE、IOSXE 統一歸為 IOS-XE。全級別卡片與分布用於切換風險，報告依所選條件統計，關鍵字僅篩明細。
 
-共用資料以台灣時間週一 08:00 為更新目標。GitHub Actions 另於週一 08:35 和 10:35 排程核對公開快照，過期或讀取失敗時補跑。GitHub 排程可能延遲。維護者可從 [Actions](https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml) 手動執行。首頁立即更新與關注產品保存在目前瀏覽器。
+共用資料以台灣時間週一 08:00 後更新。GitHub Actions 於 08:07 發起查核，另於 08:37、10:37、12:37、16:37 核對公開快照，缺資料才補跑。排程可能延遲。維護者可從 [Actions](https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml) 手動執行。
+
+## 更新可靠性（v1.4.1）
+
+- 公告清單查詢最多 4 次（首次加 3 次自動重試，等待 1、2、4 秒）。連線、逾時、暫時性 HTTP 錯誤與公告清單不一致可重試。一般 HTTP 4xx 不重複查詢。任何一次完整驗證失敗都不會覆寫成功快照。受影響產品詳細資料仍有獨立來源與後續補查機制。
+- 頁首顯示最近成功的共用資料時間及正常、延遲、更新中或失敗。共用資料逾期時查詢公開 GitHub Actions 狀態，若服務不可用或限流，保留延遲提示。立即更新顯示查詢進度與錯誤類型，僅更新本機。
+- 外部備援可由具備 repository 寫入權限的維護者或獨立排程，在確認資料逾期且沒有進行中的更新後，以 GitHub Contents API 更新 `.github/refresh-request.json`（週次、UTC 請求時間、來源）並使用提交訊息前綴 `Request weekly Cisco PSIRT recovery`。這會觸發現有 Pages 工作流程。已有最新公開快照時跳過重複查核。備援不需要在公開網頁內嵌權杖。GitHub 整體服務中斷時，仍須等候恢復。
+- 部署工作從目前 main 建置，Release 指向實際建置的提交。舊快照及分享版本繼續保存。
 
 ## 報表與分享（v1.4.0）
 
@@ -88,4 +95,4 @@
 
 ## 發布版本
 
-程式更新時同步更新 `VERSION`（例如 `v1.0.0`），並加入相應的 `releases/v1.0.0.md`。推送至 main 且 Pages 部署成功後，工作流程會以該次提交建立 GitHub Release。既有版本不重發，排程更新與手動資料更新也不會產生版本。
+程式更新時同步更新 `VERSION`（例如 `v1.0.0`），並加入相應的 `releases/v1.0.0.md`。main 成功部署後，工作流程會以實際建置的提交建立 GitHub Release。既有版本不重發。

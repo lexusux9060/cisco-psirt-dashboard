@@ -98,7 +98,7 @@ test('backfill uses bounded concurrency and keeps failed items pending', async (
 });
 
 test('Monday status uses the shared snapshot and the Taipei 08:00 boundary', () => {
-  const stale = { revisionCoveredThrough: new Date(end).toISOString() };
+  const stale = { revisionCoveredThrough: new Date(end).toISOString(), coveredThrough: new Date(end).toISOString() };
   assert.equal(updatePending(stale, Date.parse(checkedAt)-1), false);
   assert.equal(updatePending(stale, Date.parse(checkedAt)), true);
   assert.equal(updatePending(baseline, Date.parse(checkedAt)), false);

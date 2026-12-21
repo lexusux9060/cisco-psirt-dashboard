@@ -1,7 +1,7 @@
 import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
 import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText } from './catalog.mjs';
-import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot } from './cisco-listing.mjs';
-import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, weekStart } from './summary.mjs';
+import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot, listingErrorMessage } from './cisco-listing.mjs';
+import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
 
 
 const byId = (id) => document.getElementById(id);
@@ -1033,11 +1033,48 @@ function dashboardReport({openDashboardReport}) {
   });
 }
 
+let workflowRuns = [], workflowCheckedAt = 0, checkingWorkflow = false;
+async function checkWorkflowStatus() {
+  if (checkingWorkflow || Date.now()-workflowCheckedAt < 5*60000) return;
+  checkingWorkflow = true;
+  workflowCheckedAt = Date.now();
+  try {
+    const response = await fetch('https://api.github.com/repos/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml/runs?per_page=10',{
+      credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(5000)
+    });
+    if (!response.ok) throw new Error('Workflow status unavailable');
+    const result = await response.json();
+    workflowRuns = Array.isArray(result.workflow_runs) ? result.workflow_runs : [];
+  } catch {
+    workflowRuns = [];
+  } finally {
+    checkingWorkflow = false;
+    renderSharedStatus();
+  }
+}
+
+function renderSharedStatus() {
+  const status = sharedUpdateState(shared,Date.now(),workflowRuns);
+  const label = {unavailable:'資料讀取失敗',healthy:'正常',delayed:'延遲',running:'更新中',failed:'更新失敗'}[status];
+  const messages = {
+    unavailable:'暫時無法讀取共用資料，可在此瀏覽器重試。',
+    delayed:'共用週報待更新。備援排程將再次查核，可先在此瀏覽器查詢。',
+    running:'GitHub 正在執行共用週報更新，完成後可套用最新資料。',
+    failed:'最近一次 GitHub 更新失敗。備援排程將重試，可先在此瀏覽器查詢。'
+  };
+  const badge = byId('shared-health');
+  badge.textContent = label;
+  badge.dataset.state = status;
+  byId('schedule-warning').hidden = status==='healthy';
+  byId('schedule-message').textContent = messages[status] ?? '';
+}
+
 function showFreshness() {
   byId('shared-at').textContent = shared ? stampFmt.format(Date.parse(shared.checkedAt)) : '暫時無法讀取';
   byId('local-status').hidden = !local;
   if (local) byId('local-at').textContent = stampFmt.format(Date.parse(local.checkedAt));
-  byId('schedule-warning').hidden = !updatePending(shared, Date.now());
+  renderSharedStatus();
+  if (updatePending(shared,Date.now())) checkWorkflowStatus();
 }
 
 function displayReport(report) {
@@ -1123,6 +1160,7 @@ async function checkShared(force = false) {
     const next = await loadSnapshot();
     if (refreshing) return;
     if (!newerSnapshot(next,shared)) {
+      showFreshness();
       if (!pendingUpdate) notice('');
       return;
     }
@@ -1134,6 +1172,9 @@ async function checkShared(force = false) {
       return;
     }
     if (!pendingUpdate || newerSnapshot(next,pendingUpdate)) {
+      shared = next;
+      showFreshness();
+      setArchives();
       notice('共用資料已更新至 ' + stampFmt.format(Date.parse(next.checkedAt)) + '。套用後保留篩選與勾選。',next);
     }
   } catch {
@@ -1203,7 +1244,13 @@ async function refreshNow() {
     if (!data) shared = await loadSnapshot();
     const baseline = data ?? shared;
     const priorRows = new Map(baseline.rows.map(row=>[row.id.toLowerCase(),row]));
-    const listing=await fetchCiscoListing(baseline);
+    const listing=await fetchCiscoListing(baseline,fetch,{
+      onRetry:({attempt,total,delay,error})=>{
+        label.textContent='重試中…';
+        refreshMessage('pending',listingErrorMessage(error)+'，'+Math.ceil(delay/1000)+' 秒後重試（第 '+attempt+' / '+total+' 次查詢）。');
+      }
+    });
+    label.textContent='更新中…';
     const details=await fetchCiscoProductDetails(baseline,listing);
     const result=mergeCiscoListing(baseline,listing,details);
     const previousPeriod = view;
@@ -1227,8 +1274,8 @@ async function refreshNow() {
     refreshMessage('success','已向 Cisco 查核並更新此瀏覽器。'+changeMessage,
       newThisWeek&&state.week!==byId('week').options[0].value);
     showChanges(priorRows, previousPeriod);
-  } catch {
-    refreshMessage('error',data?'目前無法向 Cisco 查詢，已保留上次資料。請稍後再試。':'暫時無法讀取公告。請再按一次「立即更新」。');
+  } catch (error) {
+    refreshMessage('error',listingErrorMessage(error)+'。'+(data?'已保留上次成功資料，請稍後再試。':'請再按一次「立即更新」。'));
   } finally {
     refreshing=false;
     byId('apply-update').disabled = false;

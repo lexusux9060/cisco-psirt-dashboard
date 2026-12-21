@@ -89,6 +89,10 @@ h1 { padding-left: 1.25rem; border-left: 1px solid #42536e; font-size: 1.4rem; l
 .intro-inner, .refresh-action { display:flex; gap:1rem; align-items:center; justify-content:space-between; }
 .intro-inner { border-top: 1px solid #293a59; min-height:4.25rem; padding-block:.65rem; }
 .schedule { display:inline-block; margin-left:1.25rem; }
+#shared-health { font-weight:650; }
+#shared-health[data-state="healthy"] { color:#8dd9bc; }
+#shared-health:is([data-state="delayed"],[data-state="failed"],[data-state="unavailable"]) { color:#ffd0a6; }
+#shared-health[data-state="running"] { color:#8bd2ff; }
 #local-note { font-size:.8125rem; color:var(--muted); }
 .freshness { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .refresh-result {

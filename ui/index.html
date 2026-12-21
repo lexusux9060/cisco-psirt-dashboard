@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BOOTSTRAP_HASH'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sec.cloudapps.cisco.com https://www.cisco.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BOOTSTRAP_HASH'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sec.cloudapps.cisco.com https://www.cisco.com https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <!-- theme-bootstrap -->
   <meta name="description" content="追蹤每週 Cisco PSIRT 安全公告、Impact 與受影響產品。">
@@ -42,7 +42,7 @@
     </div>
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
-        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 更新</span></p>
+        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 後更新 · <span id="shared-health" role="status">查核中</span></span></p>
         <button type="button" id="resume-update" hidden>查看共用資料更新</button>
         <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
       </div>
@@ -65,7 +65,7 @@
         <p id="shared-label" role="status"></p>
         <button id="leave-share" type="button" class="button">返回最新資料</button>
       </div>
-      <p id="schedule-warning" class="warning" hidden role="status">共用週報待更新。可先在此瀏覽器查核。 <a href="https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer">維運補跑 ↗</a></p>
+      <p id="schedule-warning" class="warning" hidden role="status"><span id="schedule-message">共用週報待更新。可先在此瀏覽器查核。</span> <a href="https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer">維運補跑 ↗</a></p>
       <div class="refresh-result" id="update-notice" hidden>
         <p id="update-text" role="status" aria-atomic="true"></p>
         <button class="button" type="button" id="apply-update">套用更新</button>
