@@ -8,7 +8,7 @@ import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoLis
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs'];
 const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
 
 async function publishArchives(report, out) {
@@ -67,7 +67,15 @@ async function publishEdition(report, out) {
   return id;
 }
 
-export async function buildPages(fetcher = fetch, retryOptions = {}) {
+// Self-host the lazy PDF engine and a Traditional Chinese font from pinned npm packages.
+const pdfAssets = {
+  'pdfmake.min.js':'pdfmake/build/pdfmake.min.js',
+  'pdfmake-LICENSE.txt':'pdfmake/LICENSE',
+  'NotoSansTC-Regular.ttf':'@expo-google-fonts/noto-sans-tc/400Regular/NotoSansTC_400Regular.ttf',
+  'NotoSansTC-LICENSE.txt':'@expo-google-fonts/noto-sans-tc/LICENSE_FONT'
+};
+
+export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyRoot = file('node_modules/')) {
   const [page, bootstrap] = await Promise.all([read('ui/index.html'), read('ui/theme-bootstrap.js')]);
   const script = bootstrap.replace(/\r\n?/g, '\n');
   const hash = createHash('sha256').update(script).digest('base64');
@@ -97,7 +105,8 @@ export async function buildPages(fetcher = fetch, retryOptions = {}) {
     ...modules.map(name => copyFile(file(name), file(out+name))),
     writeFile(file(out+'.nojekyll'),''),
     writeFile(file(out+snapshotPath),snapshot),
-    ...assets.map(name=>copyFile(file('ui/'+name),file(out+name)))
+    ...assets.map(name=>copyFile(file('ui/'+name),file(out+name))),
+    ...Object.entries(pdfAssets).map(([name,source])=>copyFile(new URL(source,dependencyRoot),file(out+name)))
   ]);
   // The checked-in snapshot keeps the weekly history across independent runs.
   await writeFile(file(snapshotPath),snapshot);

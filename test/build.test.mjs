@@ -15,7 +15,7 @@ test('offline Pages build verifies the release without changing the input checko
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
   t.after(() => rm(temp, {recursive:true, force:true}));
   await mkdir(join(temp, 'data'));
-  const files = ['ui', 'VERSION', 'email-draft.mjs', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
+  const files = ['ui', 'VERSION', 'dashboard-pdf.mjs', 'email-draft.mjs', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
     'advisory-report.mjs', 'cisco-listing.mjs', 'data/advisories.json', 'data/archives'];
   await Promise.all(files.map(name => cp(new URL('../' + name, import.meta.url), join(temp, name), {recursive:true})));
   const { buildPages } = await import(pathToFileURL(join(temp, 'build-pages.mjs')));
@@ -26,15 +26,16 @@ test('offline Pages build verifies the release without changing the input checko
     firstPublished:first.published, lastPublished:first.modified, cve:first.cves.join(','), totalCount:1}];
   const respond = async url => url.includes('publicationService.x')
     ? Response.json(listing) : new Response(null, {status:503});
-  await assert.rejects(buildPages(async () => Response.json([]), {wait:async()=>{}}));
+  const dependencies = new URL('../node_modules/',import.meta.url);
+  await assert.rejects(buildPages(async () => Response.json([]), {wait:async()=>{}},dependencies));
   assert.equal(await readFile(join(temp, 'data/advisories.json'), 'utf8'), saved);
-  await buildPages(respond);
+  await buildPages(respond,{},dependencies);
   const output = name => readFile(join(temp, 'dist/pages', name), 'utf8');
   const html = await output('index.html');
   const script = html.match(/<script>([\s\S]+?)<\/script>/)[1];
   const hash = createHash('sha256').update(script).digest('base64');
   assert.ok(html.includes("script-src 'self' 'sha256-" + hash + "'"));
-  for (const asset of ['dashboard.js', 'reports.js', 'email-draft.mjs', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
+  for (const asset of ['dashboard.js', 'reports.js', 'dashboard-pdf.mjs', 'email-draft.mjs', 'pdfmake.min.js', 'NotoSansTC-Regular.ttf', 'pdfmake-LICENSE.txt', 'NotoSansTC-LICENSE.txt', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
     'zh-Hant-auto.json', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
     assert.ok((await output(asset)).length > 0);
   }
@@ -51,7 +52,7 @@ test('offline Pages build verifies the release without changing the input checko
   assert.deepEqual(JSON.parse(edition).rows,outputReport.rows);
   assert.equal(JSON.parse(edition).archives,undefined);
   const firstIndex = outputReport.archives;
-  await buildPages(respond);
+  await buildPages(respond,{},dependencies);
   assert.deepEqual(JSON.parse(await output('data/advisories.json')).archives, firstIndex);
   assert.equal(await output(editionPath),edition);
   if (process.env.PSIRT_CHROME) await verifyHome(temp, process.env.PSIRT_CHROME);
