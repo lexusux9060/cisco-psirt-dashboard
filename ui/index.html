@@ -42,7 +42,7 @@
     </div>
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
-        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 後更新 · <span id="shared-health" role="status">查核中</span></span></p>
+        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule">每週一 08:00 後更新 · <span id="shared-health" role="status">查核中</span> <button type="button" id="health-open" class="health-link" aria-haspopup="dialog">更新紀錄</button></span></p>
         <button type="button" id="resume-update" hidden>查看共用資料更新</button>
         <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
       </div>
@@ -135,11 +135,17 @@
             <div class="records-tools" id="records-tools">
               <h2 id="records-title" tabindex="-1">公告明細</h2>
               <label class="control search"><span class="sr">搜尋公告標題、公告 ID、產品或 CVE</span><input type="search" id="search" placeholder="搜尋標題、公告 ID、產品或 CVE"></label>
-              <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="updated">依更新時間</option></select></span></label>
+              <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="priority">優先處理</option><option value="updated">依更新時間</option></select></span></label>
             </div>
             <div class="detail-limits" id="detail-limits" hidden>
               <button type="button" class="button" id="remove-date"></button>
               <button type="button" class="button link-button" id="back-trend">返回趨勢圖</button>
+            </div>
+            <div class="list-actions" aria-label="工作清單與檢視">
+              <button type="button" class="button" id="worklist-open" aria-haspopup="dialog">處理工作清單</button>
+              <button type="button" class="button" id="compact-view" aria-pressed="false">精簡檢視</button>
+              <button type="button" class="button" id="watch-summary" hidden>我的關注週報</button>
+              <span id="unique-cves" class="caption"></span>
             </div>
             <div class="list-meta">
               <label class="select-page"><input type="checkbox" id="select-page">全選本頁</label>
@@ -188,6 +194,28 @@
       <footer><p>首次發布或 Last Updated 落在所選期間即計入，每則只計一次。兩日皆符合時，趨勢採最後更新日。週一至週日，台灣時間。</p><div><a href="https://www.cisco.com/.well-known/csaf/changes.csv" target="_blank" rel="noopener noreferrer">CSAF 索引</a><a href="https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html" target="_blank" rel="noopener noreferrer">Cisco 評級政策</a></div></footer>
     </div>
   </main>
+  <dialog id="health-dialog" class="chooser" aria-labelledby="health-title">
+    <form method="dialog"><div class="dialog-top"><h2 id="health-title">共用資料更新紀錄</h2><button class="button">關閉</button></div></form>
+    <div class="work-dialog-body">
+      <p id="health-details" role="status"></p>
+      <p class="caption">每週一 08:00（台灣時間）後更新，週一至週三備援查核。獨立排程會在共用資料逾期時提出補跑。</p>
+      <h3>GitHub Actions 執行狀態</h3><ul id="health-runs" class="health-list"></ul>
+      <h3>最近成功建置與重試</h3><ul id="health-log" class="health-list"></ul>
+    </div>
+  </dialog>
+  <dialog id="worklist-dialog" class="chooser" aria-labelledby="worklist-title">
+    <form method="dialog"><div class="dialog-top"><h2 id="worklist-title">處理工作清單</h2><button class="button">關閉</button></div></form>
+    <div class="work-dialog-body">
+      <p id="worklist-period"></p><p class="caption" id="worklist-note" role="status"></p>
+      <div class="list-actions">
+        <label class="control">處理狀態<select id="worklist-filter"><option value="">全部</option><option>待確認</option><option>評估中</option><option>已處理</option></select></label>
+        <label class="control">資料查核<select id="worklist-evidence"><option value="">全部</option><option value="conflict">來源差異</option><option value="pending">待複核</option></select></label>
+        <label class="control">搜尋<input type="search" id="worklist-search" placeholder="產品、公告 ID、CVE"></label>
+      </div>
+      <p id="worklist-count" role="status"></p><div id="worklist-rows"></div>
+    </div>
+    <div class="list-actions work-dialog-footer"><button class="button" id="worklist-csv">下載 CSV</button><button class="button primary" id="worklist-xlsx">下載 Excel</button></div>
+  </dialog>
   <dialog id="report-hub" class="chooser" aria-labelledby="hub-title">
     <div class="hub-head">
       <h2 id="hub-title">報表與分享</h2>
@@ -213,10 +241,12 @@
           <option value="live">兩週比較 · 依目前資料重算</option>
           <option value="archive">兩週比較 · 各週發布當時</option>
           <option value="revision">同一週 · 封存與目前資料</option>
+          <option value="edition">同一完整週 · 比較公開版本</option>
         </select></span></label>
         <div class="hub-fields">
-          <label id="base-field" class="control">基準週<span class="select-wrap"><select id="base-week"></select></span></label>
-          <label class="control">比較週<span class="select-wrap"><select id="target-week"></select></span></label>
+          <label id="edition-week-field" class="control" hidden>比較週<span class="select-wrap"><select id="edition-week"></select></span></label>
+          <label id="base-field" class="control"><span id="base-label-text">基準週</span><span class="select-wrap"><select id="base-week"></select></span></label>
+          <label class="control"><span id="target-label-text">比較週</span><span class="select-wrap"><select id="target-week"></select></span></label>
         </div>
         <p id="compare-context" class="caption"></p>
         <p id="compare-total" class="hub-primary" role="status"></p>

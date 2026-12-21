@@ -30,12 +30,13 @@ function readListingRow(item) {
 }
 
 export class CiscoListingError extends Error {
-  constructor(code, message, {retryable = true, status} = {}) {
+  constructor(code, message, {retryable = true, status, retryAfter = 0} = {}) {
     super(message);
     this.name = 'CiscoListingError';
     this.code = code;
     this.retryable = retryable;
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -45,6 +46,12 @@ export function listingErrorMessage(error) {
   if (error?.code === 'http') return 'Cisco 服務回應 HTTP ' + error.status;
   if (error?.code === 'validation') return 'Cisco 公告清單驗證未通過';
   return '資料讀取或處理失敗';
+}
+
+export function retryAfterMs(value, now = Date.now()) {
+  if (!value) return 0;
+  const ms = /^\d+$/.test(value) ? Number(value)*1000 : Date.parse(value)-now;
+  return Number.isFinite(ms) ? Math.min(30000,Math.max(0,ms)) : 0;
 }
 
 // Retry the whole listing so partial pages from different attempts never mix.
@@ -59,7 +66,7 @@ export async function fetchCiscoListing(report, fetcher = fetch, {
       const failure = error instanceof CiscoListingError ? error :
         new CiscoListingError('validation', 'Cisco listing validation failed', {retryable:false});
       if (!failure.retryable || attempt >= delays.length) throw failure;
-      const delay = delays[attempt];
+      const delay = Math.max(delays[attempt],failure.retryAfter || 0);
       onRetry({attempt:attempt+2, total:delays.length+1, delay, error:failure});
       await wait(delay);
     }
@@ -97,7 +104,8 @@ async function fetchListingOnce(report, fetcher) {
     if (!response.ok) {
       const status = response.status;
       throw new CiscoListingError('http','Cisco listing HTTP '+status,{
-        status,retryable:status===408 || status===429 || status>=500
+        status,retryable:status===408 || status===429 || status>=500,
+        retryAfter: retryAfterMs(response.headers?.get('Retry-After'))
       });
     }
     let body;
@@ -191,6 +199,7 @@ function normalizeRow(input) {
   const review = reviewedProducts.get(row.id.toLowerCase());
   const products = canonicalProducts(row.products ?? []);
   const normalized = { ...row, url: advisoryUrl(row.id), products: products.length ? products : ['其他'] };
+  if (row.evidence?.revision === row.modified) return normalized;
   const affected = affectedNames.get(row.id.toLowerCase());
   if (affected && affected.modified === row.modified) {
     const verified = tagsFor(affected.names.join(' · '));
@@ -234,6 +243,13 @@ export function readSnapshot(report, {archive = false} = {}) {
   }
   for (const row of report.rows) {
     const modified = row?.modified ?? row?.published;
+    if (row?.evidence && row.evidence.revision===modified) {
+      const e=row.evidence;
+      if (['csafProducts','articleAffected','articleNotAffected','conflicts','fixedVersions','affectedNames'].some(key=>e[key]!=null&&!isList(e[key])) ||
+          ['checkedAt','articleCheckedAt'].some(key=>e[key]!=null&&!isTime(e[key])) ||
+          (e.maxCvss!=null&&(!Number.isFinite(e.maxCvss)||e.maxCvss<0||e.maxCvss>10)) ||
+          (e.articleNote!=null&&typeof e.articleNote!=='string')) throw new Error('Invalid advisory evidence');
+    }
     if (typeof row?.id !== 'string' || typeof row.title !== 'string' || !row.title.trim() ||
         !isTime(row.published) || !isTime(modified) || Date.parse(modified) < Date.parse(row.published) ||
         !isList(row.products) || !isList(row.cves) ||

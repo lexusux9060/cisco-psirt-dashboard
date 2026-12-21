@@ -48,7 +48,7 @@ test('snapshot validity covers timestamps, record fields, original Cisco links a
 
 test('truncated pages cannot advance coverage without a valid total or crossing the cutoff', async () => {
   for (const totalCount of [null, 0, false, '', '2', -1, '1.1', undefined]) {
-    await assert.rejects(fetchCiscoListing(report, async () => Response.json([{...item,totalCount}])));
+    await assert.rejects(fetchCiscoListing(report, async () => Response.json([{...item,totalCount}]),{wait:async()=>{}}));
   }
   const result = await fetchCiscoListing(report, async () => Response.json([{...item,totalCount:'1'}]));
   assert.deepEqual(result.rows[0].cves, ['CVE-2026-1234']);
@@ -58,7 +58,7 @@ test('listing detects overlapping, reordered and inconsistent pages', async () =
   const first = Array.from({length:100}, (_,i) => ({...item,identifier:'cisco-sa-'+i,totalCount:101}));
   for (const second of [first[0], {...item,totalCount:101,lastPublished:'2026-12-10'}, {...item,totalCount:100}]) {
     await assert.rejects(fetchCiscoListing(report, async url =>
-      Response.json(new URL(url).searchParams.get('offset') === '0' ? first : [second])));
+      Response.json(new URL(url).searchParams.get('offset') === '0' ? first : [second]),{wait:async()=>{}}));
   }
 });
 

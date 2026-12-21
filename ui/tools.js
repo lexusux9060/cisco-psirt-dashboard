@@ -1,4 +1,4 @@
-import {archivedWeek, shareLink} from './share.mjs';
+import {archivedWeek, publishedEdition, shareLink} from './share.mjs';
 import {compareReports, comparisonTables, csvText, exportTables, filterRows, rangeLabel, timestamp} from './report-data.mjs';
 import {dayMs, isoStart, localKey, summarize} from './summary.mjs';
 
@@ -126,7 +126,38 @@ export function openHub(ctx) {
     ready(rows.length?output:null,(chosen?'selected':localKey(view.from)+'-'+localKey(view.until-1))+(perCVE?'-CVE':'-advisories'));
   }
 
-  function setWeeks() {
+  let versions = [];
+  const editionWeek = $('edition-week');
+  async function setWeeks() {
+    const selection = ++generation;
+    const editionMode = mode.value==='edition';
+    $('edition-week-field').hidden = !editionMode;
+    $('base-label-text').textContent = editionMode ? '基準版本' : '基準週';
+    $('target-label-text').textContent = editionMode ? '比較版本' : '比較週';
+    if (editionMode) {
+      ready(null);
+      $('compare-result').replaceChildren();
+      $('compare-total').textContent = '正在讀取公開版本…';
+      try {
+        const response = await fetch('./data/editions.json',{signal:AbortSignal.timeout(8000)});
+        if (!response.ok) throw Error();
+        const index = await response.json();
+        if (selection!==generation) return;
+        editionWeek.replaceChildren(...weeks.filter(w=>isoStart(w)+7*dayMs<=now).map(w=>new Option(w,w)));
+        if (editionWeek.querySelector('option[value="'+state.week+'"]')) editionWeek.value=state.week;
+        function setVersions() {
+          const week = editionWeek.value;
+          versions = index.filter(e=>e.coverageStart<=week && Date.parse(e.coveredThrough)>=isoStart(week)+7*dayMs);
+          for (const control of [base,target]) control.replaceChildren(...versions.map(v=>new Option(timestamp(v.checkedAt)+' · '+v.id.slice(0,8),v.id)));
+          $('base-field').hidden = false;
+          target.selectedIndex=0; base.selectedIndex=versions.length>1?1:-1;
+          compare();
+        }
+        editionWeek.onchange=setVersions;
+        setVersions();
+      } catch { if (selection===generation) $('compare-total').textContent='無法讀取公開版本索引。'; }
+      return;
+    }
     const options = mode.value==='live' ? weeks : entries.map(entry=>entry.week);
     const chosen = options.includes(state.week) ? state.week : options[0];
     for (const select of [target,base]) {
@@ -142,6 +173,7 @@ export function openHub(ctx) {
   async function compare() {
     const id = ++generation;
     const revision = mode.value==='revision';
+    const editionMode=mode.value==='edition';
     const start = revision ? target.value : base.value;
     const end = target.value;
     const result = $('compare-total');
@@ -149,7 +181,7 @@ export function openHub(ctx) {
     $('compare-result').replaceChildren();
     const context = listFilters(state)+'。依週次比較，不套用趨勢指定日期。';
     $('compare-context').textContent = context;
-    if (!start || !end || (!revision && start>=end)) {
+    if (!start || !end || (!revision && (editionMode ? versions.findIndex(v=>v.id===start)<=versions.findIndex(v=>v.id===end) : start>=end))) {
       result.textContent = '請選擇早於比較週的基準週。';
       return;
     }
@@ -160,7 +192,9 @@ export function openHub(ctx) {
       return {week,snapshot:archive.snapshot,source:'封存週報'};
     }
     try {
-      const [before,after] = await Promise.all([source(start,mode.value!=='live'),source(end,mode.value==='archive')]);
+      const [before,after] = await (editionMode
+        ? Promise.all([start,end].map(async id=>({week:editionWeek.value,snapshot:await publishedEdition(id),source:'公開版本 '+id.slice(0,8)})))
+        : Promise.all([source(start,mode.value!=='live'),source(end,mode.value==='archive')]));
       if (id!==generation) return;
       const report = compareReports(before,after,state,now);
       if (!report) {
@@ -171,7 +205,7 @@ export function openHub(ctx) {
       $('compare-context').textContent = context+' '+stamp(before)+(stamp(before)===stamp(after)?'':' → '+stamp(after))+
         (report.right.current?'。本週尚未結束，差額為截至查核時的結果。':'');
       renderComparison(report);
-      ready(comparisonTables(report,before,after,state),'diff-'+mode.value+'-'+start+'-'+end);
+      ready(comparisonTables(report,before,after,state),'diff-'+mode.value+'-'+(editionMode?editionWeek.value+'-'+start.slice(0,8)+'-'+end.slice(0,8):start+'-'+end));
     } catch {
       if (id===generation) result.textContent = '未能驗證封存資料，請重新選擇週次再試。';
     }

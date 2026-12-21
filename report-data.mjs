@@ -48,7 +48,7 @@ export function exportTables({state,view,selection,source,snapshot}, chosen, per
       '影響產品','公告標題','分類依據','公告連結'],rows:lines};
   const conditions = [['來源',source],['資料查核時間',timestamp(snapshot.checkedAt)],
     ['範圍',chosen?'已選公告，含其他頁及期間':'符合明細條件的所有頁面'],
-    ['排序',state.sort==='risk'?'依風險':'依更新時間'],['格式',perCVE?'一列一 CVE，未列 CVE 的公告保留一列':'一列一公告']];
+    ['排序',state.sort==='priority'?'優先處理':state.sort==='risk'?'依風險':'依更新時間'],['格式',perCVE?'一列一 CVE，未列 CVE 的公告保留一列':'一列一公告']];
   if (!chosen) conditions.push(['統計期間',rangeLabel(view)],['資料涵蓋',view.complete?'已核對':'未完整，僅列已知公告'],
     ['趨勢指定日期',state.detail ? rangeLabel({from:state.detail.start,until:state.detail.end}) : '不限'],...filterRows(state));
   return tables(summary,details,conditions);
