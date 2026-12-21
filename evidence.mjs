@@ -114,8 +114,8 @@ export function evidenceFromArticle(html,row) {
   for(const product of proseAffected)affected.add(product);
   for(const product of proseExcluded)unaffected.add(product);
   const exploitationSection=section('Exploitation and Public Announcements')||text.match(/Exploitation and Public Announcements\s+([\s\S]*?)(?:Source|Revision History|URL|Legal Disclaimer)/i)?.[1]||'';
-  const known=/\b(?:aware of (?:active|malicious) exploitation|has been exploited|observed exploitation|actively exploited)\b/i.test(exploitationSection) &&
-    !/\b(?:not aware|no evidence|unaware)\b/i.test(exploitationSection);
+  const clauses=exploitationSection.split(/[.!?;]|\b(?:but|however)\b/i);
+  const known=clauses.some(clause=>/\b(?:aware of (?:active|malicious) exploitation|has been exploited|observed exploitation|actively exploited)\b/i.test(clause)&&! /\b(?:not aware|no evidence|unaware|not been|no known)\b/i.test(clause));
   return {articleCheckedAt:new Date().toISOString(), articleAffected:[...affected],
     articleNotAffected:[...unaffected].filter(p=>!affected.has(p)),articleUnmapped:[...unmapped],article:true,
     articleMode:tableFound?'product-table':proseAffected.length||proseExcluded.length?'explicit-prose':'revision',fixPlan,...(known?{exploitation:'known'}:/\b(?:not aware of (?:any )?(?:public announcements|malicious use|exploitation)|no evidence of exploitation)\b/i.test(exploitationSection)?{exploitation:'not-reported'}:{})};
@@ -127,6 +127,9 @@ export function applyEvidence(row, csafEvidence = currentEvidence(row), articleE
   if (!csafEvidence && !article && !articleEvidence) return row;
   const evidence = {...csafEvidence,...articleEvidence, revision:row.modified};
   evidence.article = Boolean(article || evidence.article);
+  if(csafEvidence?.exploitation==='known'&&articleEvidence?.exploitation==='not-reported'){
+    evidence.exploitation='known';evidence.exploitationConflict=true;
+  }
   if (article || articleEvidence) evidence.articleCheckedAt = articleEvidence?.articleCheckedAt ?? evidence.articleCheckedAt ?? new Date().toISOString();
   if (article) {
     evidence.articleAffected = [...new Set([...(evidence.articleAffected ?? []),...article.affected])];

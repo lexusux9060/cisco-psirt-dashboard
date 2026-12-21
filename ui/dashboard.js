@@ -1013,6 +1013,7 @@ function createRecord(row, changedWeek = null) {
     if(risk.conflict.length)line.append(el('span','pending-label','分類待核對'));
     detail.append(el('p',null,[risk.exploitation,risk.score===null?'CVSS 待確認':'公告最高 CVSS '+risk.score.toFixed(1),risk.fix].join(' · ')));
     if(risk.conflict.length)detail.append(el('p',null,'來源差異 · '+risk.conflict.join('、')));
+    if(risk.evidence?.exploitationConflict)detail.append(el('p',null,'利用狀態來源存在差異，需核對原文。'));
     if(risk.evidence?.unmappedNames?.length)detail.append(el('p',null,'其他受影響產品 · '+risk.evidence.unmappedNames.join('、')));
     content.append(meta,el('h3',null,title),line);
     if (risk.evidence?.checkedAt || risk.evidence?.articleCheckedAt) detail.append(el('p',null,'證據查核 · '+stampFmt.format(Date.parse(risk.evidence.articleCheckedAt ?? risk.evidence.checkedAt))));

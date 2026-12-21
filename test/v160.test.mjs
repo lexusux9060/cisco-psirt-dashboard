@@ -41,6 +41,7 @@ test('unknown named product remains visible with known product classifications',
   const result=applyEvidence(row,evidenceFromCsaf(doc,row));
   assert.ok(result.products.includes('Catalyst Center'));assert.ok(result.products.includes('其他'));
   assert.deepEqual(result.evidence.unmappedNames,['Cisco Example Product']);
+  assert.equal(applyEvidence(row,{revision:row.modified,exploitation:'known'},{article:true,exploitation:'not-reported'}).evidence.exploitation,'known');
 });
 test('failed evidence requests rotate to unattempted rows and distinguish informational notices',async()=>{
   const rows=Array.from({length:40},(_,i)=>({...row,id:'cisco-sa-fixture-'+String(i).padStart(8,'0'),url:row.url.replace(row.id,'cisco-sa-fixture-'+String(i).padStart(8,'0')),modified:new Date(now-i*60000).toISOString()}));
