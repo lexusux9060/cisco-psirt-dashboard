@@ -15,7 +15,7 @@ test('offline Pages build verifies the release without changing the input checko
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
   t.after(() => rm(temp, {recursive:true, force:true}));
   await mkdir(join(temp, 'data'));
-  const files = ['ui', 'VERSION', 'dashboard-pdf.mjs', 'email-draft.mjs', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
+  const files = ['ui', 'VERSION', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
     'advisory-report.mjs', 'cisco-listing.mjs', 'data/advisories.json', 'data/archives'];
   await Promise.all(files.map(name => cp(new URL('../' + name, import.meta.url), join(temp, name), {recursive:true})));
   const { buildPages } = await import(pathToFileURL(join(temp, 'build-pages.mjs')));
@@ -35,7 +35,7 @@ test('offline Pages build verifies the release without changing the input checko
   const script = html.match(/<script>([\s\S]+?)<\/script>/)[1];
   const hash = createHash('sha256').update(script).digest('base64');
   assert.ok(html.includes("script-src 'self' 'sha256-" + hash + "'"));
-  for (const asset of ['dashboard.js', 'reports.js', 'dashboard-pdf.mjs', 'email-draft.mjs', 'pdfmake.min.js', 'NotoSansTC-Regular.ttf', 'pdfmake-LICENSE.txt', 'NotoSansTC-LICENSE.txt', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
+  for (const asset of ['dashboard.js', 'reports.js', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'pdfmake.min.js', 'NotoSansTC-Regular.ttf', 'pdfmake-LICENSE.txt', 'NotoSansTC-LICENSE.txt', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
     'zh-Hant-auto.json', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
     assert.ok((await output(asset)).length > 0);
   }

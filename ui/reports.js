@@ -22,12 +22,11 @@ let reportTitle;
 let selectedReport;
 const emailButton = document.getElementById('email-report');
 const emailPanel = document.getElementById('report-email-panel');
-const emailDraft = document.getElementById('email-draft');
-const emailShare = document.getElementById('email-share');
 const attachmentStatus = document.getElementById('email-attachment-status');
 const emailStatus = document.getElementById('email-action-status');
-let emailMail = null, emailReport = null, attachment = null, attachmentBytes = null;
-let emailGeneration = 0, generatingEmail = false;
+const emailSetup = document.getElementById('email-setup');
+let emailMail = null, emailReport = null, attachmentBytes = null;
+let emailGeneration = 0, generatingEmail = false, requestId = null;
 
 function setEmailPanel(open) {
   emailPanel.hidden = !open;
@@ -37,91 +36,62 @@ function setEmailPanel(open) {
 function resetEmail() {
   emailGeneration++;
   generatingEmail = false;
-  emailMail = emailReport = attachment = attachmentBytes = null;
+  emailMail = emailReport = attachmentBytes = requestId = null;
   emailButton.disabled = true;
   emailButton.hidden = true;
   emailButton.textContent = '以郵件分享';
+  emailSetup.hidden = true;
   setEmailPanel(false);
-  emailDraft.disabled = emailShare.disabled = true;
-  emailShare.hidden = true;
   attachmentStatus.textContent = '';
   delete attachmentStatus.dataset.state;
   emailStatus.textContent = '';
-  delete emailStatus.dataset.state;
-}
-
-function supportsFileShare(file) {
-  try { return Boolean(navigator.share && navigator.canShare?.({files:[file]})); }
-  catch { return false; }
-}
-
-function emailMessage(text,error = false) {
-  emailStatus.textContent = text;
-  emailStatus.dataset.state = error?'error':'ready';
-}
-
-function downloadDraft() {
-  const draft = makeEmailDraft(emailMail,attachmentBytes);
-  const url = URL.createObjectURL(draft);
-  const link = node('a');
-  link.href = url;
-  link.download = emailMail.filename.replace(/\.pdf$/i,'.eml');
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
-  emailMessage('已建立含 PDF 附件的郵件草稿。開啟下載的 .eml 即可在 Outlook 或預設郵件程式編輯。');
-}
-
-async function shareAttachment() {
-  const generation = emailGeneration;
-  emailShare.disabled = true;
-  try {
-    await navigator.share({files:[attachment],title:emailMail.subject,text:emailMail.body});
-    if (generation===emailGeneration) emailMessage('已交由系統分享。請選取郵件程式並確認內容。');
-  } catch (error) {
-    if (generation!==emailGeneration) return;
-    if (error?.name==='AbortError') emailMessage('已取消系統分享，郵件草稿仍可下載。');
-    else downloadDraft();
-  } finally {
-    if (generation===emailGeneration) emailShare.disabled = false;
-  }
 }
 
 async function prepareEmail() {
   if (!emailMail || !emailReport || generatingEmail) return;
   setEmailPanel(true);
-  if (attachmentBytes) {
-    if (supportsFileShare(attachment) && navigator.userActivation?.isActive) await shareAttachment();
-    else downloadDraft();
-    return;
-  }
   const generation = ++emailGeneration;
   generatingEmail = true;
   emailButton.disabled = true;
-  emailButton.textContent = '產生中…';
-  emailDraft.disabled = emailShare.disabled = true;
-  emailShare.hidden = true;
-  emailMessage('');
-  attachmentStatus.textContent = '正在直接產生 PDF 與郵件草稿，首次載入繁中字型可能需要數秒…';
+  emailButton.textContent = '處理中…';
+  emailSetup.hidden = true;
+  emailStatus.textContent = '';
   delete attachmentStatus.dataset.state;
+  attachmentStatus.textContent = '正在連線本機 Outlook…';
   try {
-    const {generateDashboardPdf} = await import('./dashboard-pdf.mjs');
-    const bytes = await generateDashboardPdf(emailReport);
+    const {connectOutlook, openOutlook} = await import('./outlook-client.mjs');
+    const token = await connectOutlook();
     if (generation!==emailGeneration || !reportDialog.open || emailPanel.hidden) return;
-    if (!isPdf(bytes)) throw new Error('Invalid PDF');
-    attachmentBytes = bytes;
-    attachment = new File([bytes],emailMail.filename,{type:'application/pdf'});
-    attachmentStatus.textContent = '已附加 '+emailMail.filename+'（'+Math.ceil(bytes.length/1024)+' KB）';
-    emailDraft.disabled = false;
-    emailShare.hidden = !supportsFileShare(attachment);
-    emailShare.disabled = emailShare.hidden;
-    // Native share requires a recent user gesture. For slower first generation,
-    // download the ready-made editable EML with the very same PDF attached.
-    if (!emailShare.hidden && navigator.userActivation?.isActive) await shareAttachment();
-    else downloadDraft();
-  } catch {
+    if (!attachmentBytes) {
+      attachmentStatus.textContent = '正在產生 PDF 附件…';
+      const {generateDashboardPdf} = await import('./dashboard-pdf.mjs');
+      const bytes = await generateDashboardPdf(emailReport);
+      if (generation!==emailGeneration || !reportDialog.open || emailPanel.hidden) return;
+      if (!isPdf(bytes)) throw new Error('Invalid PDF');
+      attachmentBytes = bytes;
+    }
+    if (!requestId) requestId = crypto.randomUUID();
+    attachmentStatus.textContent = '正在開啟 Outlook 新郵件並附加 PDF…';
+    await openOutlook(token,makeEmailDraft(emailMail,attachmentBytes),requestId);
+    if (generation!==emailGeneration || !reportDialog.open) return;
+    requestId = null;
+    attachmentStatus.textContent = '已交由 Outlook 開啟郵件，附件 '+emailMail.filename+'（'+Math.ceil(attachmentBytes.length/1024)+' KB）。';
+    emailStatus.textContent = '請在 Outlook 編輯收件者及郵件內容。';
+  } catch (error) {
     if (generation!==emailGeneration) return;
     attachmentStatus.dataset.state = 'error';
-    attachmentStatus.textContent = '暫時無法產生郵件附件 PDF。請重新點選「以郵件分享」重試。';
+    if (error?.code==='bridge_unavailable') {
+      attachmentStatus.textContent = '無法連線本機 Outlook 連接程式。';
+      emailSetup.hidden = false;
+    } else if (error?.code==='outlook_missing') {
+      attachmentStatus.textContent = '此電腦找不到 Outlook Classic，請確認已安裝。';
+    } else if (error?.code==='bridge_response' || error?.code==='outlook_launch') {
+      attachmentStatus.textContent = '未能確認 Outlook 已開啟。請檢查 Outlook 或重新點選以郵件分享。';
+    } else if (error?.code==='size' || error?.code==='invalid_draft') {
+      attachmentStatus.textContent = '郵件附件驗證未通過，請調整報告範圍再試。';
+    } else {
+      attachmentStatus.textContent = '暫時無法產生附件 PDF，請再試一次。';
+    }
   } finally {
     if (generation===emailGeneration) {
       generatingEmail = false;
@@ -141,13 +111,14 @@ document.getElementById('email-close').addEventListener('click',()=>{
   }
   emailButton.focus();
 });
-emailDraft.addEventListener('click',()=>{
-  if (!emailMail || !attachmentBytes) return;
-  try { downloadDraft(); }
-  catch { emailMessage('無法建立郵件草稿，請再試一次。',true); }
-});
-emailShare.addEventListener('click',()=>{
-  if (emailMail && attachment && supportsFileShare(attachment)) shareAttachment();
+
+reportDialog.addEventListener('close',()=>{
+  if (generatingEmail) {
+    emailGeneration++;
+    generatingEmail = false;
+    emailButton.disabled = false;
+    emailButton.textContent = '以郵件分享';
+  }
 });
 
 function node(tag, text, className) {

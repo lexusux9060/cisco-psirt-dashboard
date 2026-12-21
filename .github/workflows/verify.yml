@@ -26,6 +26,8 @@ jobs:
           for file in *.mjs ui/*.js ui/*.mjs test/*.mjs; do
             node --check "$file"
           done
+      - name: 驗證 Outlook 本機連接程式
+        run: python3 test/test_outlook_bridge.py
       - name: 驗證週報、快取、報告與離線建置
         env:
           PSIRT_CHROME: google-chrome

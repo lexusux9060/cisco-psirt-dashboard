@@ -8,7 +8,7 @@ import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoLis
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs'];
 const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.png'];
 
 async function publishArchives(report, out) {
@@ -104,6 +104,7 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     writeFile(file(out+'index.html'), html),
     ...modules.map(name => copyFile(file(name), file(out+name))),
     writeFile(file(out+'.nojekyll'),''),
+    copyFile(file('outlook-bridge.pyw'), file(out+'outlook-bridge.pyw')),
     writeFile(file(out+snapshotPath),snapshot),
     ...assets.map(name=>copyFile(file('ui/'+name),file(out+name))),
     ...Object.entries(pdfAssets).map(([name,source])=>copyFile(new URL(source,dependencyRoot),file(out+name)))
