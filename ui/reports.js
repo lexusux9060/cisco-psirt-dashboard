@@ -283,7 +283,7 @@ export function openDashboardReport(report) {
       const risk=riskInfo(row);
       const grade=node('div',row.impact??'待確認');
       if(risk.score!==null)grade.append(node('small','CVSS '+risk.score.toFixed(1),'report-record-id'));
-      if(risk.known)grade.append(node('small','已知利用','report-record-id'));
+      if(risk.known)grade.append(node('small',risk.exploitation,'report-record-id'));
       if(risk.conflict.length)products.append(node('small','來源差異','report-record-id'));
       return [title,dates,grade,products];
     });

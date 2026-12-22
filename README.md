@@ -2,9 +2,18 @@
 
 [開啟儀表板](https://lexusux9060.github.io/cisco-psirt-dashboard/)
 
-以台灣時間統計首次發布或最後更新在期間內的 Cisco 公告，公告 ID 只計一次。兩者皆符合時，變更歸為首次發布，趨勢採最後更新日。產品可重複計入，IOS XE、IOSXE 統一歸為 IOS-XE。全級別卡片與分布用於切換風險，報告依所選條件統計，關鍵字僅篩明細。
+以台灣時間統計首次發布、最後更新及本站已觀測修訂時間在期間內的 Cisco 公告，每個期間內公告 ID 只計一次。兩者皆符合時，變更歸為首次發布，趨勢可切換首次／修訂日或最後活動日。產品可重複計入，IOS XE、IOSXE 統一歸為 IOS-XE。全級別卡片與分布用於切換風險，報告依所選條件統計，關鍵字僅篩明細。
 
 共用資料以台灣時間週一 08:00 後更新。GitHub Actions 於 08:07 發起查核，另於 08:37、10:37、12:37、16:37 核對公開快照，缺資料才補跑。排程可能延遲。維護者可從 [Actions](https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml) 手動執行。
+
+## v1.7.0 設備與週報
+
+- Cisco Security Impact Rating 保留 Critical（紅）、High（橘）、Medium（藍）、Low（灰）、Informational（淺灰）。[Cisco 安全弱點政策](https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html) 說明 Low 通常透過 RNE 發布。
+- 完整週預設載入已驗證封存，使用期間選單切換，按「依最新資料重算」或「立即更新」返回最新資料。已觀測的跨週修訂仍歸入各該週，封存檔保持原始內容。
+- 設備查核區分軟體與硬體、精確型號、原廠明確版本和設定條件。相同修訂的精簡索引由 GitHub Pages 提供，沒有索引時向 Cisco 補查。同次開啟的頁面可重用已取得的索引。First Fixed 僅顯示同 release train，仍需以 Cisco 原廠確認。本站只核對收錄範圍。
+- 點選查核狀態可下載相同範圍 CSV，另可下載全部。設備三欄同步保留，失敗可單獨重試。我的設備異動會用已儲存在瀏覽器的清單逐台查核，與前次已儲存的結果比較。設備與歷史結果留在瀏覽器，離開收錄範圍的公告仍需原廠核對。
+- 日常排程先核對公開資料版本、雜湊及 Cisco 公告最新修訂，再決定是否重新建置。週一 08:00 為週報目標，08:07 為主要 GitHub 排程時間。OpenVuln 憑證另由 GitHub Secrets 提供。
+- 首頁保留基本統計、日期、搜尋與設備查核，進階篩選、歷史切換、報表和選取功能集中。報表選單內可匯出儀表板 PDF，進入「選取」模式可產生已選公告 PDF。維持 NTT DATA 及深淺色模式。
 
 ## Outlook 直接開啟附件郵件（v1.4.4）
 

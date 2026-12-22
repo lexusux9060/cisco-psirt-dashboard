@@ -57,11 +57,11 @@ test('one health check validates coverage, schema and evidence due',()=>{
   assert.equal(snapshotHealth(snapshot,now).publish,true);
   assert.equal(snapshotHealth({...snapshot,coverageStart:'2026-12-20'},now).listingPending,true);
   assert.equal(snapshotHealth({...snapshot,rows:[{}]},now).valid,false);
-  const good={...row,evidence:{revision:row.modified,schema:2,csaf:true,article:true,articleMode:'revision'}};
+  const good={...row,evidence:{revision:row.modified,schema:3,csaf:true,article:true,articleMode:'revision'}};
   assert.equal(snapshotHealth({...snapshot,rows:[good]},now).publish,false);
 });
 test('risk-only changes show in version comparisons and trend mode preserves weekly totals',()=>{
-  const updated={...row,evidence:{revision:row.modified,schema:2,csaf:true,article:true,articleMode:'revision',exploitation:'known',maxCvss:10,fixStatus:'available'}};
+  const updated={...row,evidence:{revision:row.modified,schema:3,csaf:true,article:true,articleMode:'revision',exploitation:'known',maxCvss:10,fixStatus:'available'}};
   assert.ok(riskChanges(row,updated).includes('利用狀態變更'));
   const week='2026-12-14',state={week,days:7,query:'',sort:'risk'};
   const result=compareReports({week,snapshot},{week,snapshot:{...snapshot,rows:[updated]}},state,now);

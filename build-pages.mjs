@@ -8,6 +8,7 @@ import {readSnapshot, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoLis
 import {enrichEvidence} from './evidence.mjs';
 import {evidenceCounts} from './risk.mjs';
 import {openVulnListing,compareListingSources} from './openvuln.mjs';
+import {deviceIndexPath,validateDeviceIndex} from './devices.mjs';
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
@@ -124,7 +125,12 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   }
   const products = await fetchCiscoProductDetails(previous, listing, fetcher, {budgetMs: 150000});
   const {report:merged,added,revised} = mergeCiscoListing(previous,listing,products);
-  const report = await enrichEvidence(merged,fetcher,{limit:100,budgetMs:120000});
+  // Save compact indexes in the same build that validates each CSAF revision.
+  // Only generated public Cisco product/status data enters the repository.
+  await mkdir(file('data/device-index/'),{recursive:true});
+  const report = await enrichEvidence(merged,fetcher,{limit:100,budgetMs:160000,onIndex:async(row,index)=>{
+    await writeFile(file(deviceIndexPath(row)),JSON.stringify(index)+'\n');
+  }});
   const counts=evidenceCounts(report.rows);
   report.sourceChecks={listing:listing.source??'cisco-listing',secondary:second};
   readSnapshot(report);
@@ -134,6 +140,18 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     mkdir(file(out+'data/'),{recursive:true}),
     mkdir(file('data/'),{recursive:true})
   ]);
+  await mkdir(file(out+'data/device-index/'),{recursive:true});
+  let indexed=0;
+  for(const row of report.rows){
+    if(row.impact==='Informational')continue;
+    const path=deviceIndexPath(row);
+    try{
+      validateDeviceIndex(JSON.parse(await read(path)),row);
+      await copyFile(file(path),file(out+path));
+      indexed++;
+    }catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+  report.deviceIndexes={schema:1,indexed,eligible:counts.eligible};
   report.archives = await publishArchives(report,out);
   report.edition = await publishEdition(report,out);
   const previousHealth = await read('data/update-health.json').then(JSON.parse).catch(()=>[]);
@@ -143,6 +161,7 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   const snapshot = JSON.stringify(report) + '\n';
   await Promise.all([
     writeFile(file(out+'index.html'), html),
+    writeFile(file(out+'version.json'),JSON.stringify({version:(await read('VERSION')).trim(),edition:report.edition})+'\n'),
     ...modules.map(name => copyFile(file(name), file(out+name))),
     writeFile(file(out+'.nojekyll'),''),
     copyFile(file('outlook-bridge.pyw'), file(out+'outlook-bridge.pyw')),
