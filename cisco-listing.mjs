@@ -5,10 +5,9 @@ const LISTING_PAGE_SIZE = 100;
 const UTC_DAY = 86400000;
 
 export function advisoryActivityInRange(row, from, until) {
-  const modified = Date.parse(row.modified);
-  if (modified >= from && modified < until) return modified;
-  const published = Date.parse(row.published);
-  return published >= from && published < until ? published : null;
+  const dates=[row.modified,row.published,...(row.revisionDates??[])].map(Date.parse);
+  const activity=dates.filter(date=>date>=from&&date<until);
+  return activity.length?Math.max(...activity):null;
 }
 
 export function readListingRow(item) {
@@ -248,7 +247,10 @@ export function readSnapshot(report, {archive = false} = {}) {
       !isDay(report.coverageStart) || !isDay(report.revisionCoverageStart) ||
       ![report.checkedAt, report.coveredThrough, report.revisionCoveredThrough].every(isTime) ||
       Date.parse(report.revisionCoveredThrough) > Date.parse(report.checkedAt) ||
-      Date.parse(report.coveredThrough) > Date.parse(report.checkedAt)) {
+      Date.parse(report.coveredThrough) > Date.parse(report.checkedAt) ||
+      Date.parse(report.checkedAt) > Date.now()+5*60000 ||
+      Date.parse(report.coverageStart)>Date.parse(report.coveredThrough) ||
+      Date.parse(report.revisionCoverageStart)>Date.parse(report.revisionCoveredThrough)) {
     throw new Error('Invalid snapshot coverage');
   }
   for (const row of report.rows) {
@@ -258,11 +260,15 @@ export function readSnapshot(report, {archive = false} = {}) {
       if (['csafProducts','articleAffected','articleNotAffected','conflicts','fixedVersions','affectedNames','unmappedNames','articleUnmapped','errors'].some(key=>e[key]!=null&&!isList(e[key])) ||
           ['checkedAt','articleCheckedAt','attemptedAt','retryAt'].some(key=>e[key]!=null&&!isTime(e[key])) ||
           (e.maxCvss!=null&&(!Number.isFinite(e.maxCvss)||e.maxCvss<0||e.maxCvss>10)) ||
-          (e.articleNote!=null&&typeof e.articleNote!=='string')) throw new Error('Invalid advisory evidence');
+          (e.articleNote!=null&&typeof e.articleNote!=='string') ||
+          ['fixPlan','cvssByCve','productScopes'].some(key=>e[key]!=null&&!Array.isArray(e[key])) ||
+          ['osProducts','explicitExcluded','conditionalProducts','relatedAdvisories','sourceAdditions'].some(key=>e[key]!=null&&!isList(e[key])) ||
+          (e.relatedAdvisories??[]).some(id=>!/^cisco-sa-[a-z\d.-]+$/i.test(id))) throw new Error('Invalid advisory evidence');
     }
     if (typeof row?.id !== 'string' || typeof row.title !== 'string' || !row.title.trim() ||
         !isTime(row.published) || !isTime(modified) || Date.parse(modified) < Date.parse(row.published) ||
         !isList(row.products) || !isList(row.cves) ||
+        (row.revisionDates!=null&&(!isList(row.revisionDates)||row.revisionDates.some(d=>!isTime(d)||Date.parse(d)<Date.parse(row.published)||Date.parse(d)>Date.parse(modified)))) ||
         !row.cves.every(cve => /^CVE-\d{4}-\d{4,}$/i.test(cve)) ||
         !(row.impact === null || SIR.includes(row.impact))) {
       throw new Error('Invalid snapshot record');
@@ -301,7 +307,8 @@ function combineRows(report, listing) {
       productEvidence: 'Cisco 公告標題', productAttempts: 0
     } : existing;
     const cves = changed ? row.cves : [...new Set([...row.cves, ...existing.cves])];
-    rows.set(key, normalizeRow({ ...productInfo, ...row, cves }));
+    const revisionDates=[...new Set([...(existing?.revisionDates??[]),...(existing?[existing.modified]:[]),row.modified])].sort();
+    rows.set(key, normalizeRow({ ...productInfo, ...row, cves, revisionDates }));
   }
   return { rows, added, revised };
 }

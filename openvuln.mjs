@@ -45,7 +45,7 @@ export function compareListingSources(primary,secondary) {
   const different=[];
   for(const id of new Set([...a.keys(),...b.keys()])){
     const x=a.get(id),y=b.get(id);
-    if(!x||!y||x.impact!==y.impact||Math.floor(Date.parse(x.modified)/60000)!==Math.floor(Date.parse(y.modified)/60000)||[...x.cves].sort().join()!==[...y.cves].sort().join())different.push(id);
+    if(!x||!y||x.impact!==y.impact||Math.floor(Date.parse(x.published)/60000)!==Math.floor(Date.parse(y.published)/60000)||Math.floor(Date.parse(x.modified)/60000)!==Math.floor(Date.parse(y.modified)/60000)||[...x.cves].sort().join()!==[...y.cves].sort().join())different.push(id);
   }
   return {state:different.length?'difference':'verified',differences:different.slice(0,100),count:different.length};
 }

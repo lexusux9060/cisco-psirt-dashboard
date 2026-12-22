@@ -1,6 +1,7 @@
 import {currentEvidence, evidenceSchema, evidenceDue, needsEvidence} from './risk.mjs';
 export {currentEvidence,riskInfo,uniqueCves} from './risk.mjs';
 import {advisorySources, canonicalProducts, ciscoTimeoutMs, knownProductNames, matchesRevision, tagsFor, toAdvisory} from './catalog.mjs';
+import {productFacts, makeDeviceIndex, devicePlatforms} from './devices.mjs';
 
 // Human-reviewed Cisco advisory product sections, pinned to their exact revisions.
 // Absence from one source alone does not establish that a product is unaffected.
@@ -27,7 +28,14 @@ export function evidenceFromCsaf(doc, row) {
     ['cvss_v4','cvss_v3','cvss_v2'].map(key=>score[key]?.baseScore)
   )).filter(score=>Number.isFinite(score) && score>=0 && score<=10);
   const affectedNames = knownProductNames(doc);
-  const csafProducts = tagsFor(affectedNames.join(' · '));
+  const facts=productFacts(doc);
+  const affectedIds=vulnerabilities.flatMap(v=>v.product_status?.known_affected??[]);
+  const factProducts=canonicalProducts(affectedIds.flatMap(id=>facts.get(id)?.platforms??[]));
+  const osProducts=canonicalProducts(affectedIds.flatMap(id=>{
+    const fact=facts.get(id);
+    return fact?.version?fact.platforms.filter(p=>devicePlatforms.includes(p)):[];
+  }));
+  const csafProducts = factProducts.length?factProducts:tagsFor(affectedNames.join(' · '));
   const unmappedNames=affectedNames.filter(name=>!tagsFor(name).length && !/^(?:Cisco|All|All versions|All products)$/i.test(name));
   const remediations = vulnerabilities.flatMap(v=>v.remediations ?? []);
   const notes = doc.document.notes ?? [];
@@ -54,7 +62,7 @@ export function evidenceFromCsaf(doc, row) {
   const hasFixNote = notes.some(n=>n.title?.trim().toLowerCase()==='fixed software' && n.text?.trim());
   return {
     revision:row.modified, csaf:true, schema:evidenceSchema, checkedAt:new Date().toISOString(),
-    csafProducts, affectedNames:affectedNames.slice(0,120), unmappedNames:unmappedNames.slice(0,100),
+    csafProducts, osProducts, affectedNames:affectedNames.slice(0,120), unmappedNames:unmappedNames.slice(0,100),
     maxCvss:ratings.length ? Math.max(...ratings) : null,
     cvssByCve:vulnerabilities.filter(v=>/^CVE-\d{4}-\d{4,}$/i.test(v.cve ?? '')).map(v=>({cve:v.cve,scores:(v.scores??[]).flatMap(s=>['cvss_v4','cvss_v3','cvss_v2'].flatMap(k=>Number.isFinite(s[k]?.baseScore)?[{version:s[k].version??k,score:s[k].baseScore}]:[])).filter(s=>s.score>=0&&s.score<=10)})),
     exploitation:known ? 'known' : 'unknown',
@@ -76,7 +84,7 @@ export function evidenceFromArticle(html,row) {
   const revision=stamp('Last Updated') || stamp('First Published');
   if (!text.toLowerCase().includes(row.id.toLowerCase()) ||
       Math.floor(Date.parse(revision)/60000)!==Math.floor(Date.parse(row.modified)/60000)) throw Error('Article revision mismatch');
-  const affected=new Set(), unaffected=new Set(), unmapped=new Set(), fixPlan=[];
+  const affected=new Set(), unaffected=new Set(), unmapped=new Set(), fixPlan=[], scopes=[], explicitExcluded=new Set(), conditional=new Set();
   for (const table of html.matchAll(/<table\b[^>]*>[\s\S]*?<\/table>/gi)) {
     if (!/Cisco Product\s+Status or Bug ID/i.test(articleText(table[0]))) continue;
     for (const tr of table[0].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -87,6 +95,8 @@ export function evidenceFromArticle(html,row) {
         /\b(?:CSC[a-z]{2}\d{5}|Affected)\b/i.test(status) && !/\b(?:not|investigating|under investigation)\b/i.test(status) ? affected : null;
       if (target) {
         const labels=tagsFor(name);
+        scopes.push({product:name,status:target===affected?'affected':'not-affected',detail:status});
+        if(target===unaffected&&labels.length===1&&/^(?:Cisco\s+)?(?:IOS(?:[ -](?:XE|XR))?|NX[ -]OS|(?:Secure Firewall )?(?:ASA|FTD|FMC)|ISE|FXOS) Software$/i.test(name))explicitExcluded.add(labels[0]);
         for (const product of labels) target.add(product);
         if (target===affected && !labels.length && name.trim()) unmapped.add(name);
         if(target===affected&&cells[2]&&cells[2]!=='-'&&fixPlan.length<40){
@@ -110,15 +120,28 @@ export function evidenceFromArticle(html,row) {
   const negativeText=notVulnerable.match(/(?:Cisco has confirmed that|Cisco confirms that) (?:this vulnerability|these vulnerabilities) (?:does|do) not affect[^.!?]+/i)?.[0]??'';
   const proseAffected=tagsFor(positiveText.split(/\b(?:if|when|that is|that are)\b/i)[0]);
   const proseExcluded=tagsFor(negativeText);
+  if(positiveText)scopes.push({product:positiveText,status:'affected',detail:'原文適用條件'});
+  if(negativeText)scopes.push({product:negativeText,status:'not-affected',detail:'原文排除條件'});
+  if(/\b(?:if|when|unless|configured|enabled)\b/i.test(vulnerable+' '+negativeText)){
+    for(const p of [...proseAffected,...tagsFor(negativeText)])conditional.add(p);
+  }
+  // A model or configuration exception does not exclude an entire platform.
+  const broadExcluded=proseExcluded.filter(p=>{
+    const named=negativeText.replace(/^.*?do(?:es)? not affect\s+/i,'');
+    return !/\b(?:if|when|unless|configured|enabled|and|or|series|PIC|controller|virtual)\b/i.test(named)&&
+      tagsFor(named).length===1&&/\bsoftware\b/i.test(named);
+  });
   const tableFound=affected.size||unaffected.size||unmapped.size;
   for(const product of proseAffected)affected.add(product);
-  for(const product of proseExcluded)unaffected.add(product);
+  for(const product of broadExcluded)unaffected.add(product);
   const exploitationSection=section('Exploitation and Public Announcements')||text.match(/Exploitation and Public Announcements\s+([\s\S]*?)(?:Source|Revision History|URL|Legal Disclaimer)/i)?.[1]||'';
   const clauses=exploitationSection.split(/[.!?;]|\b(?:but|however)\b/i);
   const known=clauses.some(clause=>/\b(?:aware of (?:active|malicious) exploitation|has been exploited|observed exploitation|actively exploited)\b/i.test(clause)&&! /\b(?:not aware|no evidence|unaware|not been|no known)\b/i.test(clause));
-  return {articleCheckedAt:new Date().toISOString(), articleAffected:[...affected],
+  const hasKnownException=/\b(?:known to be actively exploited|known to have been exploited)\b/i.test(text)&&/\bexcept as (?:otherwise )?noted\b/i.test(exploitationSection);
+  const relatedAdvisories=hasKnownException?[...new Set([...html.matchAll(/href=["'](?:https:\/\/sec\.cloudapps\.cisco\.com)?\/security\/center\/content\/CiscoSecurityAdvisory\/(cisco-sa-[\w.-]+)["'][^>]*>([^<]*(?:Static Credential|Authentication Bypass)[^<]*)<\/a>/gi)].map(m=>m[1]).filter(id=>id.toLowerCase()!==row.id.toLowerCase()))]:[];
+  return {articleCheckedAt:new Date().toISOString(), articleAffected:[...affected], productScopes:scopes, explicitExcluded:[...explicitExcluded].filter(p=>!affected.has(p)), conditionalProducts:[...conditional], relatedAdvisories,
     articleNotAffected:[...unaffected].filter(p=>!affected.has(p)),articleUnmapped:[...unmapped],article:true,
-    articleMode:tableFound?'product-table':proseAffected.length||proseExcluded.length?'explicit-prose':'revision',fixPlan,...(known?{exploitation:'known'}:/\b(?:not aware of (?:any )?(?:public announcements|malicious use|exploitation)|no evidence of exploitation)\b/i.test(exploitationSection)?{exploitation:'not-reported'}:{})};
+    articleMode:tableFound?'product-table':proseAffected.length||proseExcluded.length?'explicit-prose':'revision',fixPlan,...(known?{exploitation:'known'}:hasKnownException?{exploitation:'contains-known'}:/\b(?:not aware of (?:any )?(?:public announcements|malicious use|exploitation)|no evidence of exploitation)\b/i.test(exploitationSection)?{exploitation:'not-reported'}:{})};
 }
 
 export function applyEvidence(row, csafEvidence = currentEvidence(row), articleEvidence = null) {
@@ -127,8 +150,8 @@ export function applyEvidence(row, csafEvidence = currentEvidence(row), articleE
   if (!csafEvidence && !article && !articleEvidence) return row;
   const evidence = {...csafEvidence,...articleEvidence, revision:row.modified};
   evidence.article = Boolean(article || evidence.article);
-  if(csafEvidence?.exploitation==='known'&&articleEvidence?.exploitation==='not-reported'){
-    evidence.exploitation='known';evidence.exploitationConflict=true;
+  if(['known','contains-known'].includes(csafEvidence?.exploitation)&&articleEvidence?.exploitation==='not-reported'){
+    evidence.exploitation=csafEvidence.exploitation;evidence.exploitationConflict=true;
   }
   if (article || articleEvidence) evidence.articleCheckedAt = articleEvidence?.articleCheckedAt ?? evidence.articleCheckedAt ?? new Date().toISOString();
   if (article) {
@@ -137,14 +160,19 @@ export function applyEvidence(row, csafEvidence = currentEvidence(row), articleE
     evidence.articleNote = article.note;
     if (article.exploitation) evidence.exploitation = article.exploitation;
   }
-  const mapped = tagsFor((evidence.affectedNames ?? []).join(' · '));
-  if (mapped.length) evidence.csafProducts=canonicalProducts([...evidence.csafProducts ?? [],...mapped]);
+  // Source labels are derived from structured status relationships. Raw hardware
+  // names remain in evidence for review without reintroducing a false OS tag.
+  if(!evidence.csafProducts?.length){
+    const mapped=tagsFor((evidence.affectedNames??[]).join(' · '));
+    if(mapped.length)evidence.csafProducts=canonicalProducts(mapped);
+  }
   const sourceProducts = evidence.csafProducts?.length ? evidence.csafProducts : row.products;
-  const excluded = (article?.unaffected ?? []).filter(p=>sourceProducts.includes(p));
+  const excluded = [...new Set([...(article?.unaffected??[]),...(evidence.explicitExcluded??[])])].filter(p=>sourceProducts.includes(p));
   const additions = (evidence.articleAffected ?? []).filter(p=>!sourceProducts.includes(p));
   const negative = (evidence.articleNotAffected ?? []).filter(p=>sourceProducts.includes(p));
-  evidence.conflicts = [...new Set([...excluded,...additions,...negative])];
-  const retained = row.productEvidence==='Cisco 公告原文' ? row.products : [];
+  evidence.sourceAdditions=additions;
+  evidence.conflicts = [...new Set([...excluded,...negative])];
+  const retained = row.productEvidence==='Cisco 公告原文'&&!evidence.csafProducts?.length ? row.products : [];
   const products = canonicalProducts([...sourceProducts,...retained,...(evidence.articleAffected ?? [])].filter(p=>!excluded.includes(p)));
   evidence.unmappedNames=[...new Set([...(evidence.unmappedNames??[]),...(evidence.articleUnmapped??[])])].filter(n=>!tagsFor(n).length);
   if (evidence.unmappedNames.length && !products.includes('其他')) products.push('其他');
@@ -153,7 +181,7 @@ export function applyEvidence(row, csafEvidence = currentEvidence(row), articleE
     ...(article || evidence.csafProducts?.length || evidence.articleAffected?.length ? {productsVerifiedAt:row.modified,productAttempts:0} : {})};
 }
 
-export async function enrichEvidence(report, fetcher = fetch, {limit=32,budgetMs=75000,now=Date.now(),signal}={}) {
+export async function enrichEvidence(report, fetcher = fetch, {limit=32,budgetMs=75000,now=Date.now(),signal,onIndex}={}) {
   const pending=report.rows.filter(r=>evidenceDue(r,now)).sort((a,b)=>
     (currentEvidence(a)?.attempts??0)-(currentEvidence(b)?.attempts??0) ||
     Number(b.impact==='Critical')-Number(a.impact==='Critical') ||
@@ -167,7 +195,11 @@ export async function enrichEvidence(report, fetcher = fetch, {limit=32,budgetMs
     const timeout=AbortSignal.timeout(Math.max(1,Math.min(ciscoTimeoutMs,deadline-Date.now())));
     const response=await fetcher(url,{credentials:'omit',signal:signal?AbortSignal.any([signal,timeout]):timeout});
     if (!response.ok) throw Error('http-'+response.status);
-    return kind==='csaf'?evidenceFromCsaf(await response.json(),row):evidenceFromArticle(await response.text(),row);
+    if(kind==='article')return evidenceFromArticle(await response.text(),row);
+    const doc=await response.json();
+    const evidence=evidenceFromCsaf(doc,row);
+    if(onIndex)await onIndex(row,makeDeviceIndex(doc,row));
+    return evidence;
   }
   async function worker() {
     while (Date.now()<deadline && cursor<pending.length && !signal?.aborted) {

@@ -1,5 +1,5 @@
 import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
-import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText } from './catalog.mjs';
+import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText, advisoryUrl } from './catalog.mjs';
 import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot, listingErrorMessage } from './cisco-listing.mjs';
 import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
 
@@ -146,7 +146,7 @@ async function openTools() {
       entries:archiveOptions(),archive,live:edition?.snapshot ?? data,
       liveSource:edition ? '分享版本' : data===local ? '本機查核' : '共用查核',
       published:edition?.snapshot ?? shared, localOnly:!archive && !edition && data===local,
-      weeks:[...byId('week').options].map(option=>option.value)
+      weeks:[...byId('week').options].map(option=>option.value).filter(isWeek)
     });
   } catch {
     refreshMessage('error','無法開啟報表與分享，請重新載入後再試。');
@@ -210,19 +210,18 @@ function showArchive(next) {
   byId('archive').value = week;
   byId('archive-info').hidden = !next;
   byId('archive-message').hidden = true;
-  byId('refresh').disabled = Boolean(next);
-  byId('local-note').textContent = next ? '回到最新資料後可立即更新' : '立即更新僅適用於此瀏覽器';
+  byId('refresh').disabled = Boolean(edition);
+  byId('local-note').textContent = next ? '立即更新會回到最新資料' : '立即更新僅適用於此瀏覽器';
   if (!next) return;
   byId('refresh-result').hidden = true;
-  byId('archive-source').replaceChildren(document.createTextNode(archiveLabel()+' · '),
-    el('span',null,stampFmt.format(Date.parse(next.snapshot.checkedAt))));
+  byId('archive-source').textContent='封存';
+  byId('archive-source').setAttribute('aria-label','封存週報，沿用當時分類');
   const diff = compareWeek(next,data);
   const list = byId('archive-list');
   list.replaceChildren();
   byId('archive-changes').open = false;
-  byId('archive-summary').textContent = diff
-    ? '全週封存 ' + diff.frozen + ' 則，最新重算 ' + diff.current + ' 則 · ' + diff.changes.length + ' 則差異'
-    : '最新資料未完整涵蓋本週，無法比較';
+  byId('archive-summary').textContent=diff?'差異 '+diff.changes.length+' 則':'差異待核對';
+  if(diff)list.append(el('li','caption','當時封存 '+diff.frozen+' 則 · 最新重算 '+diff.current+' 則。'));
   for (const {row,reason} of diff?.changes ?? []) {
     const item = el('li',null,reason+'　');
     const link = el('a',null,normalizeProductText(row.title));
@@ -247,7 +246,7 @@ function leaveArchive() {
 async function selectArchive(week) {
   archiveRequest?.abort();
   if (!week) {
-    setFilter('week',state.week);
+    setFilter('week',state.week,false);
     return;
   }
   const item = archiveOptions().find(entry=>entry.week===week);
@@ -281,7 +280,7 @@ async function selectArchive(week) {
   }
 }
 
-function setFilter(key, value) {
+function setFilter(key, value, useArchive=true) {
   if (key === 'week' || key === 'days') {
     leaveArchive();
     state.detail = null;
@@ -292,6 +291,7 @@ function setFilter(key, value) {
   state[key] = value;
   state.page = 0;
   render();
+  if(useArchive&&['week','days'].includes(key)&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
 }
 function toggle(key, value) { setFilter(key, state[key] === value ? '' : value); }
 function setWeeks() {
@@ -309,7 +309,9 @@ function setWeeks() {
     }
   }
   if (![...select.options].some(option=>option.value===state.week)) state.week=select.options[1].value;
-  select.value=state.week;
+  select.add(new Option('近 30 日','range:30'));
+  select.add(new Option('近 90 日','range:90'));
+  select.value=state.days===7?state.week:'range:'+state.days;
   select.disabled=false;
 }
 
@@ -405,10 +407,10 @@ function renderDetailScope() {
   byId('jump').toggleAttribute('data-clear',noResults && Boolean(query || state.detail));
   byId('jump').textContent = noResults && query ? '清除明細搜尋' :
     noResults && state.detail ? '移除日期限制' : '查看明細 ↓';
-  byId('unique-cves').textContent = (complete?'':'已核對 ') + uniqueCves(matching)+' 個不重複 CVE';
+  byId('unique-cves').textContent = (complete?'':'已核對 ') + uniqueCves(matching)+' 個 CVE';
+  byId('record-count').hidden=!query&&!state.detail;
   byId('watch-summary').hidden = !state.watched.size;
-  byId('record-count').textContent = (state.severity || '全級別') + ' · ' + total + ' 則' +
-    (query ? '符合搜尋（僅篩明細）' : '') + (matching.length > 8 ? ' · 每頁 8 則' : '');
+  byId('record-count').textContent = query||state.detail?'找到 '+total+' / '+displayCount(view.selected.length,complete)+' 則':total+' 則公告';
 }
 
 function clearDetailLimit() {
@@ -500,10 +502,12 @@ function init() {
     byId('records').classList.toggle('compact-records',enabled);
     compact.setAttribute('aria-pressed',String(enabled));
     compact.textContent = enabled ? '詳細檢視' : '精簡檢視';
-    try { localStorage.setItem('psirt-compact-view',String(enabled)); } catch {}
+    try { localStorage.setItem('psirt-compact-view-v2',String(enabled)); } catch {}
   }
-  try { setCompact(localStorage.getItem('psirt-compact-view')==='true'); } catch {}
+  try{setCompact(localStorage.getItem('psirt-compact-view-v2')!=='false');}catch{setCompact(true);}
   compact.addEventListener('click',()=>setCompact(compact.getAttribute('aria-pressed')!=='true'));
+  byId('select-mode').addEventListener('click',()=>{const enabled=!document.body.classList.contains('selecting');document.body.classList.toggle('selecting',enabled);byId('select-mode').setAttribute('aria-pressed',String(enabled));byId('select-mode').textContent=enabled?'完成選取':'選取';});
+  byId('device-delta-open').addEventListener('click',async()=>{try{(await import('./devices.js')).openDeviceChecker(data ?? activeData(),{batch:true});}catch{refreshMessage('error','設備異動暫時無法開啟。');}});
   byId('device-open').addEventListener('click',async()=>{
     try { (await import('./devices.js')).openDeviceChecker(data ?? activeData()); }
     catch { refreshMessage('error','設備版本查核暫時無法開啟。'); }
@@ -526,11 +530,11 @@ function init() {
   });
   byId('archive').addEventListener('change',event=>selectArchive(event.target.value));
   byId('latest-week').addEventListener('click',()=>{
-    setFilter('week',state.week);
-    byId('archive').focus();
+    setFilter('week',state.week,false);
+    byId('week').focus();
   });
   setWeeks();
-  byId('week').addEventListener('change',e=>setFilter('week',e.target.value));
+  byId('week').addEventListener('change',e=>{const value=e.target.value;if(value.startsWith('range:'))setFilter('days',Number(value.slice(6)));else{state.days=7;setFilter('week',value);}});
   for (const p of products) {
     byId('product').add(new Option(p,p));
     const button=el('button','product'), amount=el('strong',null,'0'), track=el('span','track'), bar=el('i');
@@ -545,6 +549,7 @@ function init() {
   for (const name of severities) {
     byId('severity').add(new Option(name,name));
     const button=el('button','metric'), kpi=el('strong',null,'0'), delta=el('small');
+    button.dataset.impact=name.toLowerCase();
     const label=el('span','metric-label');label.append(swatch(name),document.createTextNode(name));
     if (name === 'Informational') {
       label.lastChild.replaceWith(el('span','long-name',name), el('span','short-name','Info'));
@@ -607,7 +612,7 @@ function init() {
   filterToggle.addEventListener('click', () => {
     const expanded = filterToggle.getAttribute('aria-expanded') !== 'true';
     filterToggle.setAttribute('aria-expanded', String(expanded));
-    filterToggle.textContent = expanded ? '收合' : '篩選';
+    filterToggle.textContent = expanded ? '收合篩選' : '篩選與排序';
   });
   byId('select-page').addEventListener('change', event => {
     for (const row of pageRows) {
@@ -665,6 +670,7 @@ function resetFilters() {
   Object.assign(state, {detail:null, days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'priority',trendMode:'first', page:0});
   byId('search').value = '';
   render();
+  if(archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
 }
 
 function renderActiveFilters() {
@@ -727,7 +733,8 @@ function render(quiet = false) {
   view = summarize(activeData(), state, edition?.now ?? Date.now());
   const generation = ++dashboardGeneration;
   const {selected,complete,unknown,allCount} = view;
-  for (const name of ['week','product','severity','change','sort']) byId(name).value = state[name];
+  for (const name of ['product','severity','change','sort']) byId(name).value = state[name];
+  byId('week').value=state.days===7?state.week:'range:'+state.days;
   byId('trend-mode').value=state.trendMode;
   document.querySelectorAll('[data-range]').forEach(button => button.setAttribute('aria-pressed', state.days === Number(button.dataset.range)));
   renderActiveFilters();
@@ -756,7 +763,7 @@ function render(quiet = false) {
     m.button.setAttribute('aria-pressed',state.severity===name);
     m.button.setAttribute('aria-label',name+' '+(displayed===null?'未確認':display+' 則')+'，'+delta+'，篩選公告');
     const short = delta === '與前期持平' ? '持平' : delta === '前期資料待核對' ? '待核對' : delta.replace('較前期 ', '');
-    m.delta.hidden = !complete || !view.priorComplete;
+    m.delta.hidden = !complete || !view.priorComplete || delta==='與前期持平';
     m.delta.replaceChildren(el('span','long-name',delta),el('span','short-name',short));
     countTo(m.kpi,displayed,!hasRendered);
     const share=classified?n/classified*100:0;
@@ -938,7 +945,7 @@ function renderReportSelection() {
   byId('report-selection').textContent = label + '　' + scope;
   byId('changes-review').textContent = '檢視已選（' + count + '）';
   byId('changes-review').disabled = !count;
-  byId('pane-context').textContent = shortRange(view.from,view.until) + ' · 已選 ' + count;
+  byId('pane-context').textContent = count?'已選 '+count+' 則':'';
   byId('selection-bar').hidden = !count;
   document.body.classList.toggle('has-selection', count > 0);
 }
@@ -982,20 +989,32 @@ function exportSelection(onlyVisible) {
   withReports(reports => reports.openSelectedReport(items,source));
 }
 
+function shortAdvisoryTitle(title){
+  const exactTitles=new Map([
+    ['Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software VPN Web Server Remote Code Execution Vulnerability','ASA／FTD VPN Web 伺服器遠端程式碼執行弱點'],
+    ['Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software SSL VPN Vulnerabilities','ASA／FTD SSL VPN 多項弱點'],
+    ['Vulnerabilities in nginx Affecting Cisco Products: November 2026','nginx 影響 Cisco 產品的弱點（2026 年 11 月）']
+  ]);
+  if(exactTitles.has(title))return exactTitles.get(title);
+  // Retain the full English title when a precise short translation is unavailable.
+  return title;
+}
 function createRecord(row, changedWeek = null) {
   const card = el('article','advisory');
   const content = el('div');
   const meta = el('div','record-meta');
   const tag = el('span','tag');
   tag.append(swatch(row.impact), row.impact || '評級待核對');
-  meta.append(tag, recordDate(row.change, row.change === '首次發布' ? row.published : row.modified));
+  meta.append(tag, recordDate(row.change, row.change === '首次發布' ? row.published : new Date(row.activity??Date.parse(row.modified)).toISOString()));
   if (row.productEvidence === 'Cisco 公告標題' && row.impact !== 'Informational') {
     meta.append(el('span','pending-label','依標題分類 · 待查核'));
   } else if (row.productEvidence === '產品待複核') meta.append(el('span','pending-label',row.productEvidence));
   const title = normalizeProductText(row.title);
+  const summaryTitle=shortAdvisoryTitle(title);
   const detail = el('details','record-detail');
   const count = row.cves.length ? row.cves.length + ' 項 CVE' : '公告詳情';
   detail.append(el('summary',null,count));
+  if(summaryTitle!==title)detail.append(el('p','original-title',title));
   detail.append(el('p',null,row.id));
   if (row.cves.length) detail.append(el('p', null, row.cves.join('、')));
   detail.append(recordDate('首次發布',row.published), recordDate('最後更新',row.modified));
@@ -1007,17 +1026,21 @@ function createRecord(row, changedWeek = null) {
   const risk = riskInfo(row);
   if (row.impact !== 'Informational') {
     const line = el('div','risk-evidence');
-    if(risk.known)line.append(el('span','known-exploited','已知利用'));
+    if(risk.known)line.append(el('span','known-exploited',risk.exploitation));
     if(risk.score!==null)line.append(el('span',null,'CVSS '+risk.score.toFixed(1)));
-    if(risk.evidence?.fixStatus==='available')line.append(el('span','fix-label','有修正資訊'));
+    if(risk.evidence?.fixStatus==='available')line.append(el('span','fix-label secondary-evidence','有修正資訊'));
     if(risk.conflict.length)line.append(el('span','pending-label','分類待核對'));
     detail.append(el('p',null,[risk.exploitation,risk.score===null?'CVSS 待確認':'公告最高 CVSS '+risk.score.toFixed(1),risk.fix].join(' · ')));
     if(risk.conflict.length)detail.append(el('p',null,'來源差異 · '+risk.conflict.join('、')));
+    if(risk.evidence?.sourceAdditions?.length)detail.append(el('p',null,'原廠產品補充 · '+risk.evidence.sourceAdditions.join('、')));
+    for(const scope of risk.evidence?.productScopes??[])detail.append(el('p',null,scope.status==='affected'?'受影響條件 · '+scope.product:'排除條件 · '+scope.product));
     if(risk.evidence?.exploitationConflict)detail.append(el('p',null,'利用狀態來源存在差異，需核對原文。'));
     if(risk.evidence?.unmappedNames?.length)detail.append(el('p',null,'其他受影響產品 · '+risk.evidence.unmappedNames.join('、')));
-    content.append(meta,el('h3',null,title),line);
+    const heading=el('h3',null,summaryTitle);if(summaryTitle!==title)heading.title=title;
+    content.append(meta,heading,line);
     if (risk.evidence?.checkedAt || risk.evidence?.articleCheckedAt) detail.append(el('p',null,'證據查核 · '+stampFmt.format(Date.parse(risk.evidence.articleCheckedAt ?? risk.evidence.checkedAt))));
     if (risk.evidence?.articleNote) detail.append(el('p',null,risk.evidence.articleNote));
+    for(const id of risk.evidence?.relatedAdvisories??[]){const related=el('a',null,'相關公告 · '+id);related.href=advisoryUrl(id);related.target='_blank';related.rel='noopener noreferrer';const paragraph=el('p');paragraph.append(related);detail.append(paragraph);}
     if (risk.evidence?.csafProducts?.length) {
       const csaf = el('a',null,'CSAF 原始證據 ↗');
       csaf.href = row.url+'/csaf/'+row.id+'.json'; csaf.target='_blank'; csaf.rel='noopener noreferrer';
@@ -1028,9 +1051,10 @@ function createRecord(row, changedWeek = null) {
     for(const fix of risk.evidence?.fixPlan??[])detail.append(el('p',null,fix.product+' · '+(fix.state==='cloud-remediated'?'雲端已處理':fix.state==='date-listed'?'列有日期／待確認':'原廠版本資訊')+' · '+fix.detail));
   } else content.append(meta,el('h3',null,title));
   const info = el('div','record-products');
-  const displayed=row.products.slice(0,4);
-  info.append(el('span',null,displayed.join('、')+(row.products.length>4?' 等 '+row.products.length+' 類':'')),detail);
-  if(row.products.length>4)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、')));
+  const ordered=[...row.products].sort((a,b)=>Number(state.watched.has(b))-Number(state.watched.has(a)));
+  const displayed=ordered.slice(0,3);
+  info.append(el('span',null,displayed.join('、')+(row.products.length>3?' 等 '+row.products.length+' 類':'')),detail);
+  if(row.products.length>3)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、')));
   content.append(info);
 
   const link = el('a','source-link','查看 Cisco ↗');
@@ -1139,6 +1163,7 @@ function renderSharedStatus() {
     failed:'最近一次 GitHub 更新失敗。備援排程將重試，可先在此瀏覽器查詢。'
   };
   const badge = byId('shared-health');
+  byId('schedule-state').hidden=status==='healthy';
   badge.textContent = label;
   badge.dataset.state = status;
   byId('schedule-warning').hidden = status==='healthy';
@@ -1307,7 +1332,7 @@ function extendDetail(report) {
 
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
-  if (refreshing || archive || edition) return;
+  if (refreshing || edition) return;
   leaveArchive();
   refreshing=true;
   byId('archive').disabled = true;
@@ -1385,7 +1410,7 @@ async function start(){
     render(true);
     byId('week').focus();
   });
-  byId('export-dashboard').addEventListener('click', () => withReports(dashboardReport));
+  byId('export-dashboard').addEventListener('click', () => {byId('report-hub').close();withReports(dashboardReport);});
   byId('review-selection').addEventListener('click', showSelection);
   byId('export-selected').addEventListener('click', () => {
     if (selectionRows().some(item => !item.visible)) showSelection();
@@ -1421,6 +1446,7 @@ async function start(){
     }
     if (!newer) local = null;
     displayReport(local ?? shared);
+    if(!location.hash.startsWith('#view=')&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))await selectArchive(state.week);
   } catch {
     if (local) {
       local.stale = true;
@@ -1443,7 +1469,7 @@ async function start(){
     byId('dashboard').hidden = false;
     byId('skeleton').hidden = true;
     byId('main').inert = false;
-    button.disabled = Boolean(edition || archive);
+    button.disabled = Boolean(edition);
     byId('report-tools').disabled = byId('export-dashboard').disabled = false;
   }
   window.addEventListener('hashchange',()=>{

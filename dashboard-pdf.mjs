@@ -2,7 +2,7 @@ import {advisoryUrl, normalizeProductText} from './catalog.mjs';
 import {riskInfo} from './risk.mjs';
 
 const navy = '#070f26', muted = '#42576c', blue = '#0072bc';
-const grades = {Critical:'#ad4827',High:'#0072bc',Medium:'#397686',Low:'#65768e',Informational:'#8391a0'};
+const grades = {Critical:'#B4232C',High:'#B85B04',Medium:'#0072BC',Low:'#65768E',Informational:'#8995A3'};
 const taipei = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const stamp = value=>Number.isFinite(Date.parse(value)) ? taipei.format(Date.parse(value)) : '未提供';
 const fontName = 'NotoSansTC-Regular.ttf';
@@ -76,7 +76,7 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
     {stack:[{text:normalizeProductText(row.title),link:advisoryUrl(row.id),color:'#005b98',decoration:'underline'},
       {text:row.cves.join('、')||row.id,fontSize:8,color:muted,margin:[0,2,0,0]}]},
     {stack:[{text:'首次發布 '+stamp(row.published)},...(Date.parse(row.modified)>Date.parse(row.published)?[{text:'最後更新 '+stamp(row.modified)}]:[])]},
-    {stack:[{text:row.impact??'待確認',color:grades[row.impact]??navy},...(riskInfo(row).score!==null?[note('CVSS '+riskInfo(row).score.toFixed(1))]:[]),...(riskInfo(row).known?[note('已知利用')]:[])]},
+    {stack:[{text:row.impact??'待確認',color:grades[row.impact]??navy},...(riskInfo(row).score!==null?[note('CVSS '+riskInfo(row).score.toFixed(1))]:[]),...(riskInfo(row).known?[note(riskInfo(row).exploitation)]:[])]},
     {stack:[{text:row.products.join('、')||'未提供'},...(!row.productsVerifiedAt&&row.impact!=='Informational'?[note('分類待複核')]:[])]}
   ]);
   const impactTable = {table:{widths:['*',31],body:[[head('Impact'),head('公告數')],...report.impact.map(item=>[item.name,{text:item.display,alignment:'right'}])]},layout:tableLayout,fontSize:compact?8:9};
