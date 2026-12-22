@@ -159,8 +159,14 @@
                 <button type="button" class="button" id="export-selected">匯出已選 PDF</button>
               </div>
             </div>
-            <div id="records"></div>
-            <nav class="pager" id="pager" aria-label="公告頁次" hidden><button id="previous" type="button" class="button">上一頁</button><span id="page"></span><button id="next" type="button" class="button">下一頁</button></nav>
+            <div id="records-scroll" class="records-scroll" role="region" aria-label="公告清單，可捲動" tabindex="0">
+              <div id="records"></div>
+            </div>
+            <nav class="pager" id="pager" aria-label="公告頁次" hidden>
+              <button id="previous" type="button" class="button" aria-controls="records-scroll">上一頁</button>
+              <span id="page" role="status" aria-atomic="true"></span>
+              <button id="next" type="button" class="button" aria-controls="records-scroll">下一頁</button>
+            </nav>
           </section>
           <aside id="insights" tabindex="-1" aria-label="公告分析">
             <details open class="surface panel trend" id="trend-panel">
