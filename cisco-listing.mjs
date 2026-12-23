@@ -56,11 +56,11 @@ export function retryAfterMs(value, now = Date.now()) {
 // Retry the whole listing so partial pages from different attempts never mix.
 export async function fetchCiscoListing(report, fetcher = fetch, {
   delays = [1000, 2000, 4000], wait = ms=>new Promise(resolve=>setTimeout(resolve,ms)),
-  onRetry = ()=>{}
+  onRetry = ()=>{}, full = false
 } = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fetchListingOnce(report,fetcher);
+      return await fetchListingOnce(report,fetcher,full);
     } catch (error) {
       const failure = error instanceof CiscoListingError ? error :
         new CiscoListingError('validation', 'Cisco listing validation failed', {retryable:false});
@@ -83,9 +83,9 @@ export function listingCutoff(report,now=Date.now()) {
   return {cutoff,backfill};
 }
 
-async function fetchListingOnce(report, fetcher) {
+async function fetchListingOnce(report, fetcher, full = false) {
   const startedAt=Date.now();
-  const {cutoff,backfill}=listingCutoff(report,startedAt);
+  const {cutoff,backfill}=full ? {cutoff:Date.parse(report.coverageStart+'T00:00:00+08:00'),backfill:true} : listingCutoff(report,startedAt);
   const recent = new Map();
   let previousTime;
   let expectedCount;

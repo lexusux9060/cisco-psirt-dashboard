@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BOOTSTRAP_HASH'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sec.cloudapps.cisco.com https://www.cisco.com https://api.github.com http://127.0.0.1:32144; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-BOOTSTRAP_HASH'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://sec.cloudapps.cisco.com https://www.cisco.com https://api.github.com https://raw.githubusercontent.com http://127.0.0.1:32144; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="referrer" content="no-referrer">
   <!-- theme-bootstrap -->
   <meta name="description" content="追蹤每週 Cisco PSIRT 安全公告、Impact 與受影響產品。">
@@ -43,7 +43,7 @@
     </div>
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
-        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule" id="schedule-state"><span id="shared-health" role="status">查核中</span></span></p>
+        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span id="verified-check" class="caption" hidden></span><span class="schedule" id="schedule-state"><span id="shared-health" role="status">查核中</span></span></p>
         <button type="button" id="resume-update" hidden>查看共用資料更新</button>
         <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
       </div>
@@ -86,12 +86,12 @@
         </div>
         <label class="control week"><span class="sr">期間或封存週報</span><span class="select-wrap"><select id="week" disabled></select></span></label>
         <button type="button" id="filter-toggle" class="button" aria-expanded="false" aria-controls="more-filters">篩選與排序</button>
-        <div id="more-filters" inert>
+        <div id="more-filters">
           <label class="control"><span>產品平台</span><span class="select-wrap"><select id="product"><option value="">全部產品</option></select></span></label>
           <label class="control"><span>影響等級</span><span class="select-wrap"><select id="severity"><option value="">全部級別</option></select></span></label>
           <label class="control"><span>公告變更</span><span class="select-wrap"><select id="change"><option value="">全部變更</option><option>首次發布</option><option>修訂</option></select></span></label>
-          <label class="control sort"><span>排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="priority">優先處理</option><option value="updated">依更新時間</option></select></span></label>
           <button class="button" id="watch-open" type="button">☆ 關注產品</button>
+          <details class="filter-presets"><summary>常用篩選</summary><div class="preset-controls"><label class="control">名稱<input id="preset-name" maxlength="40" placeholder="例如 ASA 每週追蹤"></label><label class="control">已儲存條件<select id="preset-select"><option value="">選擇條件</option></select></label><div class="list-actions"><button class="button" id="preset-save" type="button">儲存目前條件</button><button class="button" id="preset-apply" type="button">套用</button><button class="button" id="preset-remove" type="button">移除</button></div><p class="caption" id="preset-status" role="status"></p></div></details>
         </div>
         <button class="button link-button clear" id="reset" type="button">重設</button>
       </div>
@@ -148,8 +148,7 @@
             <div class="list-actions" aria-label="工作清單與檢視">
               <button type="button" class="button" id="device-delta-open" aria-haspopup="dialog">我的設備異動</button>
               <button type="button" class="button" id="worklist-open" aria-haspopup="dialog">處理清單</button>
-              <button type="button" class="button" id="compact-view" aria-pressed="true">詳細檢視</button>
-              <button type="button" class="button" id="select-mode" aria-pressed="false">選取</button>
+              <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="priority">優先處理</option><option value="updated">依更新時間</option></select></span></label>
               <button type="button" class="button" id="watch-summary" hidden>我的關注週報</button>
             </div>
             <div class="list-meta">
@@ -243,9 +242,9 @@
       <label id="device-filter-wrap" class="control" hidden>查看結果<span class="select-wrap"><select id="device-result-filter"><option value="">全部</option><option value="affected">受影響條件</option><option value="possible">可能受影響</option><option value="unknown">待核對</option><option value="fixed">已修正或不受影響</option></select></span></label>
       <button type="button" class="button" id="device-retry" hidden>重試未完成項目</button>
       <div id="device-results"></div></section>
-      <section id="device-batch" hidden><p id="device-batch-status" role="status"></p><div class="device-actions"><button type="button" class="button primary" id="device-batch-run">查核我的設備</button><button type="button" class="button" id="device-batch-stop" hidden>停止</button></div><div id="device-batch-results"></div></section>
+      <section id="device-batch" hidden><p id="device-batch-status" role="status"></p><div class="device-actions"><button type="button" class="button primary" id="device-batch-run">查核我的設備</button><button type="button" class="button" id="device-batch-stop" hidden>停止</button><button type="button" class="button" id="device-batch-retry" hidden>重試未完成</button><label class="control"><span class="sr">設備結果範圍</span><select id="device-batch-view"><option value="delta">異動及待核對</option><option value="pending">全部需處理</option></select></label></div><div id="device-batch-results"></div></section>
     </div>
-    <div class="work-dialog-footer device-footer"><button type="button" class="button" id="device-export" disabled>下載查核 CSV</button><button type="button" class="button" id="device-export-all" hidden>下載全部 CSV</button><button type="button" class="button" id="device-delta-export" hidden>下載設備異動 CSV</button></div>
+    <div class="work-dialog-footer device-footer"><button type="button" class="button" id="device-export" disabled>下載查核 CSV</button><button type="button" class="button" id="device-export-all" hidden>下載全部 CSV</button><button type="button" class="button" id="device-delta-export" hidden>下載設備異動 CSV</button><button type="button" class="button" id="device-repair-export" hidden>下載修補追蹤 CSV</button></div>
   </dialog>
   <dialog id="worklist-dialog" class="chooser" aria-labelledby="worklist-title">
     <form method="dialog"><div class="dialog-top"><h2 id="worklist-title">處理工作清單</h2><button class="button">關閉</button></div></form>

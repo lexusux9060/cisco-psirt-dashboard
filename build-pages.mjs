@@ -9,6 +9,7 @@ import {enrichEvidence} from './evidence.mjs';
 import {evidenceCounts} from './risk.mjs';
 import {openVulnListing,compareListingSources} from './openvuln.mjs';
 import {deviceIndexPath,validateDeviceIndex} from './devices.mjs';
+import {reconcileListing} from './health.mjs';
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
@@ -107,7 +108,7 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   const credentials={id:process.env.CISCO_CLIENT_ID,secret:process.env.CISCO_CLIENT_SECRET};
   let listing,second={state:'not-configured'};
   try { listing = await fetchCiscoListing(previous,fetcher,{
-    ...retryOptions,
+    ...retryOptions,full:true,
     onRetry:entry=>{
       const {attempt,total,delay,error} = entry;
       retries.push({attempt,delay,code:error.code,status:error.status ?? null});
@@ -116,11 +117,11 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     }
   }); } catch(error) {
     if(!credentials.id||!credentials.secret)throw error;
-    listing=await openVulnListing(previous,credentials,fetcher);
+    listing=await openVulnListing(previous,credentials,fetcher,{full:true});
     second={state:'fallback'};
   }
   if(credentials.id&&credentials.secret&&second.state!=='fallback'){
-    try {second=compareListingSources(listing,await openVulnListing(previous,credentials,fetcher));}
+    try {second=compareListingSources(listing,await openVulnListing(previous,credentials,fetcher,{full:true}));}
     catch {second={state:'unavailable'};}
   }
   const products = await fetchCiscoProductDetails(previous, listing, fetcher, {budgetMs: 150000});
@@ -128,11 +129,15 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   // Save compact indexes in the same build that validates each CSAF revision.
   // Only generated public Cisco product/status data enters the repository.
   await mkdir(file('data/device-index/'),{recursive:true});
-  const report = await enrichEvidence(merged,fetcher,{limit:100,budgetMs:160000,onIndex:async(row,index)=>{
+  const missingIndexes=new Set();
+  for(const row of merged.rows.filter(row=>row.impact!=='Informational')){
+    try{validateDeviceIndex(JSON.parse(await read(deviceIndexPath(row))),row);}catch{missingIndexes.add(row.id);}
+  }
+  const report = await enrichEvidence(merged,fetcher,{limit:100,budgetMs:160000,forceIds:missingIndexes,onIndex:async(row,index)=>{
     await writeFile(file(deviceIndexPath(row)),JSON.stringify(index)+'\n');
   }});
   const counts=evidenceCounts(report.rows);
-  report.sourceChecks={listing:listing.source??'cisco-listing',secondary:second};
+  report.sourceChecks={listing:listing.source??'cisco-listing',secondary:second,reconciliation:reconcileListing(report,listing)};
   readSnapshot(report);
 
   const out = 'dist/pages/';
@@ -141,7 +146,7 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     mkdir(file('data/'),{recursive:true})
   ]);
   await mkdir(file(out+'data/device-index/'),{recursive:true});
-  let indexed=0;
+  let indexed=0;const missing=[];
   for(const row of report.rows){
     if(row.impact==='Informational')continue;
     const path=deviceIndexPath(row);
@@ -149,19 +154,18 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
       validateDeviceIndex(JSON.parse(await read(path)),row);
       await copyFile(file(path),file(out+path));
       indexed++;
-    }catch(error){if(error.code!=='ENOENT')throw error;}
+    }catch{missing.push(row.id); /* The browser may fetch the revision directly. */ }
   }
-  report.deviceIndexes={schema:1,indexed,eligible:counts.eligible};
+  report.deviceIndexes={schema:1,indexed,eligible:counts.eligible,missing};
   report.archives = await publishArchives(report,out);
   report.edition = await publishEdition(report,out);
   const previousHealth = await read('data/update-health.json').then(JSON.parse).catch(()=>[]);
-  const health = [{startedAt,checkedAt:report.checkedAt,completedAt:new Date().toISOString(),retries,added,revised,runId:process.env.GITHUB_RUN_ID ?? null,trigger:process.env.GITHUB_EVENT_NAME ?? 'local',verifiedEvidence:counts.verified,eligibleEvidence:counts.eligible,pendingEvidence:counts.pending,sourceChecks:report.sourceChecks,total:report.rows.length},...(Array.isArray(previousHealth)?previousHealth:[])].slice(0,12);
+  const health = [{startedAt,checkedAt:report.checkedAt,completedAt:new Date().toISOString(),retries,added,revised,runId:process.env.GITHUB_RUN_ID ?? null,trigger:process.env.GITHUB_EVENT_NAME ?? 'local',verifiedEvidence:counts.verified,eligibleEvidence:counts.eligible,pendingEvidence:counts.pending,sourceChecks:report.sourceChecks,total:report.rows.length},...(Array.isArray(previousHealth)?previousHealth:[])].slice(0,60);
   const healthBytes = JSON.stringify(health)+'\n';
   await Promise.all([writeFile(file(out+'data/update-health.json'),healthBytes),writeFile(file('data/update-health.json'),healthBytes)]);
   const snapshot = JSON.stringify(report) + '\n';
   await Promise.all([
     writeFile(file(out+'index.html'), html),
-    writeFile(file(out+'version.json'),JSON.stringify({version:(await read('VERSION')).trim(),edition:report.edition})+'\n'),
     ...modules.map(name => copyFile(file(name), file(out+name))),
     writeFile(file(out+'.nojekyll'),''),
     copyFile(file('outlook-bridge.pyw'), file(out+'outlook-bridge.pyw')),
@@ -169,6 +173,10 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     ...assets.map(name=>copyFile(file('ui/'+name),file(out+name))),
     ...Object.entries(pdfAssets).map(([name,source])=>copyFile(new URL(source,dependencyRoot),file(out+name)))
   ]);
+  // A public release checks the actual served resources in addition to the data edition.
+  const criticalAssets=['index.html','dashboard.js','styles.css','summary.mjs','share.mjs','devices.mjs','devices.js','reports.js','reports.css','dashboard-pdf.mjs','pdfmake.min.js','NotoSansTC-Regular.ttf'];
+  const assetHashes=Object.fromEntries(await Promise.all(criticalAssets.map(async name=>[name,createHash('sha256').update(await readFile(file(out+name))).digest('hex')])));
+  await writeFile(file(out+'version.json'),JSON.stringify({version:(await read('VERSION')).trim(),edition:report.edition,assetHashes})+'\n');
   // The checked-in snapshot keeps the weekly history across independent runs.
   await writeFile(file(snapshotPath),snapshot);
   console.log('Cisco data verified, '+report.rows.length+' advisories · '+added+' added · '+revised+' revised');

@@ -1,8 +1,8 @@
 import {listingCutoff,readListingRow} from './cisco-listing.mjs';
 
 const iso = value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(value)?value+'Z':value;
-export async function openVulnListing(previous,credentials,fetcher=fetch) {
-  const started=Date.now(), {cutoff}=listingCutoff(previous,started);
+export async function openVulnListing(previous,credentials,fetcher=fetch,{full=false}={}) {
+  const started=Date.now(), {cutoff}=full?{cutoff:Date.parse(previous.coverageStart+'T00:00:00+08:00')}:listingCutoff(previous,started);
   const tokenResponse=await fetcher('https://id.cisco.com/oauth2/default/v1/token',{
     method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded','Accept':'application/json'},
     body:new URLSearchParams({grant_type:'client_credentials',client_id:credentials.id,client_secret:credentials.secret}),

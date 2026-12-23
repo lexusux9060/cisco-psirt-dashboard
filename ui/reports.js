@@ -1,6 +1,5 @@
 import { languageCounts, lookupEntry, sourceEntries, translateEntry } from './report-translation.mjs';
 import { checkReport, detailFields, loadReportBatch } from './advisory-report.mjs';
-import { normalizeProductText } from './catalog.mjs';
 import {riskInfo} from './risk.mjs';
 import { isPdf, makeEmailDraft, reportMail } from './email-draft.mjs';
 
@@ -274,7 +273,7 @@ export function openDashboardReport(report) {
   if (report.rows.length) {
     const rows = report.rows.map(row => {
       const title = node('div');
-      title.append(reportLink(normalizeProductText(row.title),row.url),node('small',row.cves.join('、') || row.id,'report-record-id'));
+      title.append(reportLink(row.title,row.url),node('small',row.cves.join('、') || row.id,'report-record-id'));
       const dates = node('div');
       dates.append(node('div','首次發布 '+formatDate(row.published)));
       if (Date.parse(row.modified)>Date.parse(row.published)) dates.append(node('div','最後更新 '+formatDate(row.modified)));
@@ -339,7 +338,7 @@ function officialSection(label, entries, row, unavailable) {
 function selectedAdvisory(row, details, sections, issue) {
   const article = node('article',undefined,'report-advisory');
   const heading = node('div',undefined,'report-advisory-lead');
-  heading.append(node('h3',normalizeProductText(row.title)),reportLink('查看 Cisco 公告原文',row.url),node('p',row.id,'report-muted'));
+  heading.append(node('h3',row.title),reportLink('查看 Cisco 公告原文',row.url),node('p',row.id,'report-muted'));
   heading.append(node('p','選入期間與原因　' + row.selection, 'report-muted'));
   if (issue) heading.append(node('p',issue,'report-notice'));
   if (!row.productsVerifiedAt && row.impact !== 'Informational') {
@@ -430,7 +429,7 @@ function renderReportStatus(view, sections) {
       if (!expand) return;
       button.setAttribute('aria-expanded','true');
       for (const index of indices) {
-        const entry = node('button', (index+1)+'　'+normalizeProductText(view.rows[index].title),'button link-button');
+        const entry = node('button', (index+1)+'　'+view.rows[index].title,'button link-button');
         entry.type = 'button';
         entry.addEventListener('click',()=>jump(index));
         links.append(entry);

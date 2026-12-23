@@ -166,6 +166,10 @@ export function applyEvidence(row, csafEvidence = currentEvidence(row), articleE
     const mapped=tagsFor((evidence.affectedNames??[]).join(' · '));
     if(mapped.length)evidence.csafProducts=canonicalProducts(mapped);
   }
+  // Reclassify formerly unmapped exact product names using the new catalog.
+  // Hardware labels remain separate from OS/version inference in device checks.
+  const mapped=canonicalProducts((evidence.unmappedNames??[]).flatMap(name=>tagsFor(name)));
+  if (mapped.length) evidence.csafProducts=canonicalProducts([...(evidence.csafProducts??[]),...mapped]);
   const sourceProducts = evidence.csafProducts?.length ? evidence.csafProducts : row.products;
   const excluded = [...new Set([...(article?.unaffected??[]),...(evidence.explicitExcluded??[])])].filter(p=>sourceProducts.includes(p));
   const additions = (evidence.articleAffected ?? []).filter(p=>!sourceProducts.includes(p));
@@ -181,8 +185,8 @@ export function applyEvidence(row, csafEvidence = currentEvidence(row), articleE
     ...(article || evidence.csafProducts?.length || evidence.articleAffected?.length ? {productsVerifiedAt:row.modified,productAttempts:0} : {})};
 }
 
-export async function enrichEvidence(report, fetcher = fetch, {limit=32,budgetMs=75000,now=Date.now(),signal,onIndex}={}) {
-  const pending=report.rows.filter(r=>evidenceDue(r,now)).sort((a,b)=>
+export async function enrichEvidence(report, fetcher = fetch, {limit=32,budgetMs=75000,now=Date.now(),signal,onIndex,forceIds=new Set()}={}) {
+  const pending=report.rows.filter(r=>evidenceDue(r,now)||(forceIds.has(r.id)&&!(Date.parse(currentEvidence(r)?.retryAt)>now))).sort((a,b)=>
     (currentEvidence(a)?.attempts??0)-(currentEvidence(b)?.attempts??0) ||
     Number(b.impact==='Critical')-Number(a.impact==='Critical') ||
     b.modified.localeCompare(a.modified)).slice(0,limit);
@@ -207,7 +211,7 @@ export async function enrichEvidence(report, fetcher = fetch, {limit=32,budgetMs
       let csaf=currentEvidence(row), article=null, csafError=null, articleError=null;
       const migration=csaf?.schema!==evidenceSchema;
       const priorAttempts=csaf?.attempts??0;
-      for (const source of csaf?.csaf&&!migration?[]:advisorySources(row)) {
+      for (const source of csaf?.csaf&&!migration&&!forceIds.has(row.id)?[]:advisorySources(row)) {
         if (Date.now()>=deadline || signal?.aborted) break;
         try {
           const result=await request(source,'csaf',row);

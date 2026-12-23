@@ -1,6 +1,6 @@
 import {riskInfo, uniqueCves,needsEvidence,evidenceCounts} from './risk.mjs';
 import {normalizeProductText} from './catalog.mjs';
-import {firstWeeklySuccess} from './health.mjs';
+import {firstWeeklySuccess,CHECK_HISTORY_URL,verifiedCheckHistory} from './health.mjs';
 import {sortedRecords, weeklyDue} from './summary.mjs';
 import {csvText, timestamp} from './report-data.mjs';
 
@@ -160,10 +160,22 @@ export async function openHealth(snapshot,runs) {
     const second=history[0]?.sourceChecks?.secondary;
     if(second?.state==='difference')status.textContent+=' · Cisco 第二來源有 '+second.count+' 項差異待核對';
     if(second?.state==='unavailable')status.textContent+=' · 第二來源暫時無法查詢';
-    if(first) status.textContent += ' · 本週有紀錄的最早查核 '+timestamp(first.checkedAt);
+    if(second?.state==='not-configured')status.textContent+=' · OpenVuln 第二來源未設定';
+    const reconciliation=snapshot?.sourceChecks?.reconciliation;
+    if(reconciliation?.missing?.length||reconciliation?.different?.length)status.textContent+=' · 原廠清單待核對 '+(reconciliation.missing?.length??0)+' 則缺項、'+(reconciliation.different?.length??0)+' 則欄位差異';
+    if(first) status.textContent += ' · 本週有紀錄的最早查核 '+timestamp(first.checkedAt)+'（目標後 '+first.delayMinutes+' 分鐘'+(first.delayMinutes>30?'，超過 08:30 目標':'')+'）';
     for (const entry of history.slice(0,8)) {
       const retry = entry.retries.length ? entry.retries.map(r=>r.code+'（'+Math.round(r.delay/1000)+'s）').join('、') : '無重試';
       log.append(make('li',timestamp(entry.checkedAt)+' · '+entry.retries.length+' 次重試 · '+retry+' · 證據 '+entry.verifiedEvidence+'/'+(entry.eligibleEvidence??entry.total)));
     }
   } catch { log.append(make('li','建置查核紀錄暫時無法取得。')); }
+  try{
+    const response=await fetch(CHECK_HISTORY_URL+'?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!response.ok)throw Error();
+    const checks=verifiedCheckHistory(await response.json(),snapshot?.edition);
+    for(const entry of checks.slice(0,6)){
+      const node=make('li',timestamp(entry.checkedAt)+' · 查核成功，無公告變更 ');
+      const link=make('a','執行紀錄 ↗');link.href='https://github.com/lexusux9060/cisco-psirt-dashboard/actions/runs/'+entry.runId;link.target='_blank';link.rel='noopener noreferrer';node.append(link);log.prepend(node);
+    }
+  }catch{}
 }

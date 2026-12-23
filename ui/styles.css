@@ -38,10 +38,6 @@
 .risk-evidence { display:flex; flex-wrap:wrap; gap:.35rem .75rem; font-size:.8rem; margin:.3rem 0; }
 .risk-evidence span { overflow-wrap:anywhere; }
 .known-exploited { color:var(--critical); font-weight:700; }
-.compact-records .risk-evidence { font-size:.75rem; }
-.compact-records .record-detail:not([open]) { font-size:.8rem; }
-.compact-records .advisory h3 { font-size:.92rem; }
-.compact-records .advisory { padding-block:.5rem; }
 .work-dialog-body { overflow:auto; padding:1rem; max-height:60vh; }
 .work-dialog-footer { padding:.6rem 1rem; }
 .dialog-top { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1rem; }
@@ -346,7 +342,7 @@ summary:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 .empty { background: var(--surface); border-radius: var(--panel-radius); padding: 1.125rem; color: var(--muted); font-size: .875rem; margin-top: .625rem; }
 .pager { display: flex; justify-content: flex-end; align-items: center; gap: .625rem; font-size: .875rem; }
 .records-scroll {
-  --records-height: clamp(13rem, 52dvh, 34rem);
+  --records-height: clamp(17rem, 64dvh, 42rem);
   max-block-size: var(--records-height);
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -366,9 +362,7 @@ summary:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
   .records-scroll { scrollbar-color: var(--control-line) var(--surface); }
 }
 #pager { font-variant-numeric: tabular-nums; margin-block-start: .4rem; }
-@media (pointer:coarse) {
-  .records:has(.pager:not([hidden])) .records-scroll { overscroll-behavior-y: auto; }
-}
+@media (max-width:600px) { .records-scroll { --records-height:clamp(15rem,58dvh,34rem); } }
 .source-link { font-weight:600; font-size:.875rem; text-decoration:none; padding:.6rem .15rem; }
 .source-link:hover { text-decoration:underline; }
 .record-detail[open] { width:100%; }
@@ -669,9 +663,6 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 .list-meta #unique-cves { margin:0 0 0 auto; }
 .record-products { min-width:0; }
 .fix-label { color:var(--blue); }
-.compact-records .advisory { padding-block:.42rem; }
-.compact-records .advisory h3 { font-size:.95rem; line-height:1.28; }
-.compact-records .risk-evidence { margin:.15rem 0; }
 .trend-controls { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:.4rem; }
 .trend-controls .control { max-width:10rem; }
 .trend-controls select { min-height:2.5rem; }
@@ -803,14 +794,26 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 .records-tools #device-open { white-space:nowrap; }
 .list-actions { margin:.35rem 0; gap:.35rem; }
 .list-actions .button { min-height:36px; }
-body:not(.selecting):not(.has-selection) #records .record-check,
-body:not(.selecting):not(.has-selection) .list-meta .select-page { display:none; }
-body:not(.selecting):not(.has-selection) #records .advisory { grid-template-columns:minmax(0,1fr) auto; }
-body:not(.selecting):not(.has-selection) #records .record-body { grid-template-columns:minmax(0,1fr); }
-#records.compact-records .secondary-evidence { display:none; }
-#records.compact-records .advisory { padding-block:.55rem; }
-#records.compact-records h3 { font-size:1rem; line-height:1.38; }
-#records:not(.compact-records) .original-title { font-weight:600; }
+.records .advisory { padding-block:.75rem; }
+.records .advisory h3 { font-size:1rem; line-height:1.4; }
+.filter-presets { align-self:center; min-width:0; font-size:.875rem; }
+.filter-presets[open] { grid-column:1/-1; }
+.preset-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; padding-top:.5rem; }
+.preset-controls .list-actions, .preset-controls #preset-status { grid-column:1/-1; }
+.device-repair { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; margin-block:.4rem; }
+.device-repair select { max-width:100%; padding:.25rem; }
+@media (min-width:901px){
+  #filter-toggle { display:none; }
+  #filter-toggle[aria-expanded=false] ~ #more-filters { display:grid; transform:none; opacity:1; }
+  #more-filters { grid-template-columns:repeat(3,minmax(0,1fr)) auto auto; transition:none; }
+}
+@container dashboard (min-width:72em){
+  .filters { display:grid; grid-template-columns:minmax(13rem,1.3fr) minmax(8.5rem,1fr) minmax(8rem,1fr) minmax(6.5rem,.8fr) minmax(7.5rem,.9fr) auto auto auto; align-items:end; }
+  .filters .week,.filters .liquid-tabs { max-width:none; }
+  #filter-toggle[aria-expanded=false] ~ #more-filters,#more-filters { display:contents; }
+  #more-filters .control { min-width:0; }
+  .filters .clear { margin-inline-start:0; }
+}
 #device-dialog .device-tabs { margin:0 0 .75rem; }
 #device-dialog .device-footer { display:flex; gap:.5rem; flex-wrap:wrap; }
 .device-batch-group { padding:.5rem 0; border-bottom:1px solid var(--line); }
@@ -841,8 +844,6 @@ body:not(.selecting):not(.has-selection) #records .record-body { grid-template-c
   .list-meta { margin:.2rem 0; }
   .records-tools .search { min-width:0; flex:1; }
   .records-tools #device-open { padding-inline:.5rem; font-size:.84rem; }
-  body:not(.selecting):not(.has-selection) #records .advisory { grid-template-columns:minmax(0,1fr); }
-  #records.compact-records .advisory h3 { font-size:.98rem; }
   #device-dialog .device-tabs button { min-height:40px; }
 }
 @media (pointer:coarse) { .liquid-tabs button { min-height:44px; } }
@@ -867,7 +868,6 @@ body:not(.selecting):not(.has-selection) #records .record-body { grid-template-c
 .period-line { gap:.3rem .6rem; margin:0; }
 #scope-flow #unique-cves { color:var(--muted); font-weight:400; font-size:.82rem; white-space:nowrap; }
 .list-meta:has(#record-count[hidden]) { margin:0; }
-body:not(.selecting):not(.has-selection) .list-meta:has(#record-count[hidden]) { display:none; }
 .pane-switch:has(#pane-context:empty) { min-height:0; }
 @media(max-width:900px){
   .top { margin-bottom:.35rem; }
@@ -885,7 +885,6 @@ body:not(.selecting):not(.has-selection) .list-meta:has(#record-count[hidden]) {
   .pane-switch { padding:.1rem; margin:.3rem 0; }
   .pane-switch button { min-height:34px; padding:.25rem .6rem; }
   .list-actions { margin:.25rem 0; }
-  #records.compact-records .advisory { padding-block:.42rem; }
 }
 @media(pointer:coarse){ .pane-switch button,.list-actions .button,#archive-info .archive-heading .button { min-height:44px; } }
 

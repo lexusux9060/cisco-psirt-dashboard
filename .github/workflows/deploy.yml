@@ -28,6 +28,7 @@ jobs:
       contents: read
     outputs:
       publish: ${{ steps.check.outputs.publish }}
+      check: ${{ steps.check.outputs.check }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -42,7 +43,7 @@ jobs:
           import { appendFileSync,readFileSync } from 'node:fs';
           import { createHash } from 'node:crypto';
           import { recoveryNeeded } from './health.mjs';
-          let publish=true;
+          let publish=true,check=null;
           if (process.env.CHECK_FRESHNESS === 'true') {
             try {
               const response=await fetch('https://lexusux9060.github.io/cisco-psirt-dashboard/data/advisories.json?check='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(15000)});
@@ -53,11 +54,41 @@ jobs:
               if(!edition.ok||createHash('sha256').update(Buffer.from(await edition.arrayBuffer())).digest('hex')!==snapshot.edition)throw Error('Edition checksum mismatch');
               const health=await recoveryNeeded(snapshot,expected);
               publish=health.publish;
+              if(!publish && health.checkedAt)check={edition:health.edition,checkedAt:health.checkedAt,reason:health.reason,runId:process.env.GITHUB_RUN_ID};
               console.log(JSON.stringify(health));
             } catch { console.log('Public snapshot could not be verified, running recovery.'); }
           }
           appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
+          appendFileSync(process.env.GITHUB_OUTPUT,'check='+JSON.stringify(check)+'\n');
           JS
+
+  record-check:
+    needs: freshness
+    if: needs.freshness.outputs.publish == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: 保存無變更的成功查核
+        env:
+          CHECK: ${{ needs.freshness.outputs.check }}
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const entry=JSON.parse(process.env.CHECK);
+          if(!entry || entry.reason!=='verified-current')throw Error('Missing verified check');
+          const history=JSON.parse(readFileSync('data/check-health.json','utf8'));
+          writeFileSync('data/check-health.json',JSON.stringify([entry,...history.filter(x=>x.runId!==entry.runId)].slice(0,30))+'\n');
+          JS
+          git add data/check-health.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Record Cisco PSIRT successful check'
+            git push origin HEAD:main
+          fi
 
   build:
     needs: freshness
@@ -67,6 +98,8 @@ jobs:
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
       edition: ${{ steps.pages.outputs.edition }}
+      manifest: ${{ steps.pages.outputs.manifest }}
+      version: ${{ steps.pages.outputs.version }}
     permissions:
       contents: write
       pages: read
@@ -94,6 +127,7 @@ jobs:
         run: |
           node build-pages.mjs
           node --input-type=module -e "import{readFileSync,appendFileSync}from'node:fs'; const d=JSON.parse(readFileSync('data/advisories.json','utf8')); appendFileSync(process.env.GITHUB_OUTPUT,'edition='+d.edition+'\\n')"
+          node --input-type=module -e "import{readFileSync,appendFileSync}from'node:fs'; import{createHash}from'node:crypto'; const bytes=readFileSync('dist/pages/version.json'); appendFileSync(process.env.GITHUB_OUTPUT,'manifest='+createHash('sha256').update(bytes).digest('hex')+'\\nversion='+JSON.parse(bytes).version+'\\n')"
       - name: 保留本次公告資料
         shell: bash
         run: |
@@ -114,6 +148,7 @@ jobs:
     permissions:
       pages: write
       id-token: write
+      contents: read
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -124,6 +159,8 @@ jobs:
       - name: 檢查公開版本及雜湊
         env:
           EXPECTED_EDITION: ${{ needs.build.outputs.edition }}
+          EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest }}
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
         run: |
           node --input-type=module <<'JS'
           import {createHash} from 'node:crypto';
@@ -135,16 +172,35 @@ jobs:
               if(!response.ok)throw Error('Snapshot unavailable');
               const data=await response.json();
               const version=await fetch(base+'version.json?deploy='+process.env.GITHUB_RUN_ID+'-'+attempt,{signal:AbortSignal.timeout(10000)});
-              if(!version.ok||(await version.json()).edition!==process.env.EXPECTED_EDITION)throw Error('Version manifest mismatch');
+              if(!version.ok)throw Error('Version manifest unavailable');
+              const bytes=Buffer.from(await version.arrayBuffer()),manifest=JSON.parse(bytes);
+              if(createHash('sha256').update(bytes).digest('hex')!==process.env.EXPECTED_MANIFEST||manifest.version!==process.env.EXPECTED_VERSION||manifest.edition!==process.env.EXPECTED_EDITION)throw Error('Version manifest mismatch');
               if(data.edition!==process.env.EXPECTED_EDITION)throw Error('Wrong edition');
               const edition=await fetch(base+'data/archives/editions/'+data.edition+'.json',{signal:AbortSignal.timeout(10000)});
               if(!edition.ok||createHash('sha256').update(Buffer.from(await edition.arrayBuffer())).digest('hex')!==data.edition)throw Error('Edition checksum mismatch');
+              await Promise.all(Object.entries(manifest.assetHashes).map(async ([name,hash])=>{
+                const asset=await fetch(base+name+'?deploy='+process.env.GITHUB_RUN_ID+'-'+attempt,{signal:AbortSignal.timeout(20000)});
+                if(!asset.ok||createHash('sha256').update(Buffer.from(await asset.arrayBuffer())).digest('hex')!==hash)throw Error('Asset checksum mismatch: '+name);
+              }));
               verified=true;break;
             }catch{console.log('Public verification retry '+attempt);if(attempt<8)await new Promise(r=>setTimeout(r,5000));}
           }
           if(!verified)throw Error('Public edition could not be verified');
           console.log('Public edition verified.');
           JS
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.build.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 公開 Dashboard、快篩、分頁與 PDF 驗收
+        env:
+          EXPECTED_VERSION: ${{ needs.build.outputs.version }}
+        run: PSIRT_CHROME=$(command -v google-chrome) node smoke-pages.mjs
 
   release:
     needs: [build, deploy]
