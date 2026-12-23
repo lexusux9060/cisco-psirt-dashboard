@@ -37,6 +37,7 @@ test('offline Pages build verifies the release without changing the input checko
   assert.ok(html.includes("script-src 'self' 'sha256-" + hash + "'"));
   assert.ok(/id="records-scroll"[^>]*role="region"[^>]*tabindex="0"/.test(html), 'The announcement list must provide a keyboard-accessible scroll region.');
   assert.ok(/id="previous"[^>]*aria-controls="records-scroll"/.test(html) && /id="next"[^>]*aria-controls="records-scroll"/.test(html), 'Pagination must target the announcement region.');
+  for (const days of [7,14,30,90]) assert.ok(html.includes(`data-range="${days}"`), 'Quick time ranges must be available in the generated site.');
   for (const asset of ['dashboard.js', 'worklist.js', 'devices.js','devices.mjs','risk.mjs','health.mjs','evidence.mjs', 'reports.js', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'pdfmake.min.js', 'NotoSansTC-Regular.ttf', 'pdfmake-LICENSE.txt', 'NotoSansTC-LICENSE.txt', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
     'zh-Hant-auto.json', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
     assert.ok((await output(asset)).length > 0);

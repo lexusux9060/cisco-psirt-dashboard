@@ -60,7 +60,7 @@ export function exportTables({state,view,selection,source,snapshot}, chosen, per
 // In a live comparison there is just one latest row per ID. Its activity in
 // each week determines first publication vs. revision.
 export function compareReports(baseline,target,state,now) {
-  const weekView = item=>summarize(item.snapshot,{...state,week:item.week,days:7,detail:null},now);
+  const weekView = item=>summarize(item.snapshot,{...state,week:item.week,days:7,rolling:false,detail:null},now);
   const left = weekView(baseline), right = weekView(target);
   if (!left.complete || !right.complete) return null;
   const sameWeek = baseline.week===target.week;

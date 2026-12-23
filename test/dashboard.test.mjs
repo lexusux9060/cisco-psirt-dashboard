@@ -49,6 +49,35 @@ test('30 and 90 day trends clip partial weeks and points match their lists',()=>
   }
 });
 
+test('quick 7, 14, 30 and 90 day ranges use the latest verified Taipei calendar days',()=>{
+  const check = start+8*dayMs+10*3600000;
+  const snapshot = {...data,coveredThrough:new Date(check).toISOString(),revisionCoveredThrough:new Date(check).toISOString()};
+  for (const days of [7,14,30,90]) {
+    const state = {...filters,week:'2026-11-30',days,rolling:true};
+    const result = summarize(snapshot,state,check+20*3600000);
+    assert.equal(result.until,check);
+    assert.equal(result.from,start+(9-days)*dayMs);
+    const bins = trendBins(snapshot,result,days);
+    assert.equal(bins[0].start,result.from);
+    assert.equal(bins.at(-1).end,result.until);
+    assert.equal(bins.reduce((total,b)=>total+b.n,0),result.selected.length);
+    if(days<=14)assert.equal(bins.length,days);
+  }
+  assert.equal(get({}).from,start,'historical weekly view stays Monday to Sunday');
+  const stale = summarize({...snapshot,revisionCoveredThrough:date(6)}, {...filters,days:7,rolling:true},check);
+  assert.equal(stale.until,start+6*dayMs,'do not imply coverage past the last verified revision check');
+});
+
+test('rolling partial-day comparison uses the same local time in the previous calendar interval',()=>{
+  const check=start+8*dayMs+10*3600000, cutoff=new Date(check).toISOString();
+  const snapshot={...data,coveredThrough:cutoff,revisionCoveredThrough:cutoff,rows:[
+    row('old-before',-6),row('prior-match',-5),row('prior-last',1),row('current',3)
+  ]};
+  const result=summarize(snapshot,{...filters,days:7,rolling:true},check);
+  assert.equal(result.from,start+2*dayMs);
+  assert.equal(result.impact.find(item=>item.name==='High').delta,'較前期 -1');
+});
+
 test('change list distinguishes revisions moved out of the period and ignores ID case',()=>{
   const previous = new Map(data.rows.map(r=>[r.id,r]));
   const changes = refreshChanges(previous,[row('B',-3,7),row('a',1,7),row('new',6),row('c',4)],get({}));

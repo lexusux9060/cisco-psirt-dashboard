@@ -129,3 +129,21 @@ test('current-week cutoffs and 30/90 day windows stay fixed after the week rolls
     assert.equal(view.from,days===7 ? first : at-days*dayMs);
   }
 });
+
+test('rolling ranges round-trip share links while old weekly links and week comparisons keep their original scope',async t=>{
+  t.mock.method(globalThis,'fetch',async ()=>new Response(content));
+  for (const days of [7,14,30,90]) {
+    const quick={...state,days,rolling:true};
+    const hash=new URL(shareLink(url,quick,{...snapshot,edition},null,now)).hash;
+    assert.match(hash,/range=rolling/);
+    const restored=await restoreLink(hash,[]);
+    assert.equal(restored.filters.rolling,true);
+    assert.equal(restored.filters.days,days);
+    assert.equal(summarize(restored.edition.snapshot,restored.filters,restored.edition.now).from,summarize(snapshot,quick,now).from);
+    assert.throws(()=>parseLink(hash.replace('range=rolling','range=unsupported')));
+    assert.throws(()=>parseLink(hash.replace('edition=','archive=')));
+  }
+  assert.equal(parseLink(link().hash).filters.rolling,false);
+  assert.throws(()=>parseLink(link().hash.replace('days=7','days=14')));
+  assert.deepEqual(compareReports(base,target,{...state,rolling:true,days:14},now).metrics,compareReports(base,target,state,now).metrics);
+});

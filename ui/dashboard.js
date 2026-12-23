@@ -1,7 +1,7 @@
 import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
 import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText, advisoryUrl } from './catalog.mjs';
 import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot, listingErrorMessage } from './cisco-listing.mjs';
-import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
+import { trendBins, dailyTrend, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
 
 
 import {riskInfo, uniqueCves} from './risk.mjs';
@@ -9,7 +9,8 @@ import {riskInfo, uniqueCves} from './risk.mjs';
 const byId = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const watchKey = 'cisco-psirt-favorites';
-const state = { days: 7, week: '', product: '', severity: '', change: '', query: '', sort:'priority', trendMode:'first', page: 0, watched:new Set() };
+const state = { days: 7, rolling: false, week: '', product: '', severity: '', change: '', query: '', sort:'priority', trendMode:'first', page: 0, watched:new Set() };
+const quickRanges = [7,14,30,90];
 let reportSelection = new Map();
 const selections = new Map([['',reportSelection]]);
 let archive = null, archiveRequest = null;
@@ -264,6 +265,7 @@ async function selectArchive(week) {
     if (request.signal.aborted) return;
     clearShare();
     state.days = 7;
+    state.rolling = false;
     state.week = week;
     state.page = 0;
     state.detail = null;
@@ -285,15 +287,21 @@ function setFilter(key, value, useArchive=true) {
     leaveArchive();
     state.detail = null;
     pinnedStart = null;
+    state.rolling = key === 'days';
+    if (state.rolling) state.week = localKey(weekStart(Date.now()));
+    else state.days = 7;
   }
   if(key==='trendMode'){state.detail=null;pinnedStart=null;}
   if (key !== 'sort') panePositions = {};
   state[key] = value;
   state.page = 0;
   render();
-  if(useArchive&&['week','days'].includes(key)&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
+  if(useArchive&&key==='week'&&archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
 }
 function toggle(key, value) { setFilter(key, state[key] === value ? '' : value); }
+function periodOption() {
+  return state.rolling || state.days !== 7 ? 'range:'+state.days : state.week;
+}
 function setWeeks() {
   const current = weekStart(Date.now());
   const knownWeeks = Math.min(52,Math.max(1,Math.ceil((current-isoStart(data.coverageStart))/dayMs/7)));
@@ -308,11 +316,29 @@ function setWeeks() {
       select.add(new Option(entry.week,entry.week));
     }
   }
-  if (![...select.options].some(option=>option.value===state.week)) state.week=select.options[1].value;
-  select.add(new Option('近 30 日','range:30'));
-  select.add(new Option('近 90 日','range:90'));
-  select.value=state.days===7?state.week:'range:'+state.days;
+  if (state.rolling) state.week = localKey(current);
+  else if (![...select.options].some(option=>option.value===state.week)) state.week=select.options[1].value;
+  for (const days of quickRanges) select.add(new Option('近 '+days+' 天','range:'+days));
+  select.value=periodOption();
   select.disabled=false;
+}
+
+function renderQuickRanges() {
+  const group = byId('liquid-ranges');
+  const index = state.rolling ? quickRanges.indexOf(state.days) : -1;
+  const previous = Number(group.dataset.rangeIndex ?? -1);
+  group.dataset.rangeIndex = String(index);
+  group.toggleAttribute('data-active',index >= 0);
+  if (index >= 0) group.style.setProperty('--range-index',index);
+  for (const button of group.querySelectorAll('[data-range]')) {
+    button.setAttribute('aria-pressed',String(index >= 0 && Number(button.dataset.range) === state.days));
+  }
+  if (index >= 0 && previous >= 0 && index !== previous && !reducedMotion.matches) {
+    const shape = group.querySelector('.liquid-indicator > span');
+    for (const animation of shape.getAnimations()) animation.cancel();
+    shape.animate([{transform:'scaleX(.94)'},{transform:'scaleX(1.12)',offset:.42},{transform:'scaleX(1)'}],
+      {duration:360,easing:'cubic-bezier(.2,.75,.3,1)'});
+  }
 }
 
 function setWatched(names) {
@@ -427,7 +453,7 @@ function clearDetailLimit() {
 }
 
 function detailLabel(bin) {
-  return state.days === 7 ? dateFmt.format(bin.start) : shortRange(bin.start, bin.end);
+  return dailyTrend(state.days) ? dateFmt.format(bin.start) : shortRange(bin.start, bin.end);
 }
 
 function searchCount(bin) {
@@ -461,7 +487,7 @@ function pinBin(index) {
   drill.textContent = b?.n && view.searchMatches ? '保留搜尋，查看明細' : '查看明細';
   const all = byId('drill-all');
   all.hidden = !b?.n || !view.searchMatches;
-  if (!all.hidden) all.textContent = '清除搜尋，查看該'+(state.days===7?'日':'週')+'全部 '+b.n+' 則';
+  if (!all.hidden) all.textContent = '清除搜尋，查看該'+(dailyTrend(state.days)?'日':'週')+'全部 '+b.n+' 則';
   byId('trend-note').textContent = b
     ? detailLabel(b)+' · 共 '+displayCount(b.n,b.known)+' 則'+searchCount(b)+'。首次發布 '+
       displayCount(b.first,b.known)+'　修訂 '+displayCount(b.revised,b.known)+
@@ -525,7 +551,7 @@ function init() {
   });
   byId('watch-summary').addEventListener('click',()=>{
     if (archive || edition) { setFilter('product','watched'); return; }
-    state.days=7;
+    if (!state.rolling) state.days=7;
     setFilter('product','watched');
   });
   byId('archive').addEventListener('change',event=>selectArchive(event.target.value));
@@ -534,7 +560,7 @@ function init() {
     byId('week').focus();
   });
   setWeeks();
-  byId('week').addEventListener('change',e=>{const value=e.target.value;if(value.startsWith('range:'))setFilter('days',Number(value.slice(6)));else{state.days=7;setFilter('week',value);}});
+  byId('week').addEventListener('change',e=>{const value=e.target.value;if(value.startsWith('range:'))setFilter('days',Number(value.slice(6)));else setFilter('week',value);});
   for (const p of products) {
     byId('product').add(new Option(p,p));
     const button=el('button','product'), amount=el('strong',null,'0'), track=el('span','track'), bar=el('i');
@@ -586,8 +612,18 @@ function init() {
       if (hadFocus && control.disabled) byId(other).focus({preventScroll:true});
     });
   }
-  document.querySelectorAll('[data-range]').forEach(button => {
-    button.addEventListener('click', () => setFilter('days', Number(button.dataset.range)));
+  const ranges = [...byId('liquid-ranges').querySelectorAll('[data-range]')];
+  ranges.forEach((button,index) => {
+    button.addEventListener('click', () => {
+      if (!state.rolling || state.days !== Number(button.dataset.range) || edition) setFilter('days',Number(button.dataset.range));
+    });
+    button.addEventListener('keydown',event=>{
+      const next = {ArrowLeft:Math.max(0,index-1),ArrowRight:Math.min(ranges.length-1,index+1),Home:0,End:ranges.length-1}[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      ranges[next].focus({preventScroll:true});
+      ranges[next].click();
+    });
   });
   // Keep keyboard navigation in the same order as the visible controls.
   const filterToggle = byId('filter-toggle');
@@ -614,6 +650,7 @@ function init() {
   filterToggle.addEventListener('click', () => {
     const expanded = filterToggle.getAttribute('aria-expanded') !== 'true';
     filterToggle.setAttribute('aria-expanded', String(expanded));
+    byId('more-filters').inert = !expanded;
     filterToggle.textContent = expanded ? '收合篩選' : '篩選與排序';
   });
   byId('select-page').addEventListener('change', event => {
@@ -669,7 +706,7 @@ function resetFilters() {
   leaveArchive();
   pinnedStart = null;
   panePositions = {};
-  Object.assign(state, {detail:null, days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'priority',trendMode:'first', page:0});
+  Object.assign(state, {detail:null, days:7, rolling:false, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'priority',trendMode:'first', page:0});
   byId('search').value = '';
   render();
   if(archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
@@ -732,13 +769,22 @@ function periodLabel() {
 }
 
 function render(quiet = false) {
-  view = summarize(activeData(), state, edition?.now ?? Date.now());
+  const snapshot = activeData(), now = edition?.now ?? Date.now();
+  view = summarize(snapshot, state, now);
+  if (state.rolling && state.detail) {
+    const bin = trendBins(snapshot,view,state.days).find(item=>item.start===state.detail.start);
+    if (!bin || bin.end!==state.detail.end) {
+      state.detail = bin ? {start:bin.start,end:bin.end} : null;
+      if (!bin) pinnedStart = null;
+      view = summarize(snapshot,state,now);
+    }
+  }
   const generation = ++dashboardGeneration;
   const {selected,complete,unknown,allCount} = view;
   for (const name of ['product','severity','change','sort']) byId(name).value = state[name];
-  byId('week').value=state.days===7?state.week:'range:'+state.days;
+  byId('week').value=periodOption();
   byId('trend-mode').value=state.trendMode;
-  document.querySelectorAll('[data-range]').forEach(button => button.setAttribute('aria-pressed', state.days === Number(button.dataset.range)));
+  renderQuickRanges();
   renderActiveFilters();
   const total = displayCount(selected.length, complete);
   const overview = (complete ? '符合 ' : '已核對 ') + total + ' 則';
@@ -787,7 +833,7 @@ function render(quiet = false) {
   hasRendered = true;
 }
 function plotTrend(resizing = false, measuredWidth) {
-  const step=state.days===7?1:7;
+  const step=dailyTrend(state.days)?1:7;
   byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
   bins = trendBins(activeData(),view,state.days);
   const generation=++plotGeneration;
@@ -1328,7 +1374,7 @@ function setArchives() {
 
 function extendDetail(report) {
   if (state.detail && view?.current && state.detail.end === view.until) {
-    const limit = state.days === 7 ? state.detail.start + dayMs : weekStart(state.detail.start) + 7*dayMs;
+    const limit = dailyTrend(state.days) ? state.detail.start + dayMs : weekStart(state.detail.start) + 7*dayMs;
     state.detail.end = Math.min(limit, Date.parse(report.coveredThrough));
   }
 }
@@ -1449,7 +1495,7 @@ async function start(){
     }
     if (!newer) local = null;
     displayReport(local ?? shared);
-    if(!location.hash.startsWith('#view=')&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))await selectArchive(state.week);
+    if(!location.hash.startsWith('#view=')&&!state.rolling&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))await selectArchive(state.week);
   } catch {
     if (local) {
       local.stale = true;
