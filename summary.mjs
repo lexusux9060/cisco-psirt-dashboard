@@ -12,6 +12,7 @@ export const weekStart = (time) => {
 };
 export const localKey = (time) => dateKey(time + taipeiOffset);
 export const isoStart = (key) => Date.parse(key + 'T00:00:00+08:00');
+export const dailyTrend = days => days <= 14;
 
 export function displayCount(count, complete) {
   if (!complete && count === 0) return '—';
@@ -98,7 +99,7 @@ function distribution(rows, prior, complete, priorComplete) {
 export function trendBins(data, {from, until, selected, searchMatches = null}, days) {
   const bins = [];
   for (let start = from; start < until;) {
-    const end = Math.min(until, days === 7 ? start + dayMs : weekStart(start) + 7 * dayMs);
+    const end = Math.min(until, dailyTrend(days) ? start + dayMs : weekStart(start) + 7 * dayMs);
     const matching = selected.filter(row => row.activity >= start && row.activity < end);
     const first = matching.filter(row => row.change === '首次發布').length;
     const hits = searchMatches ? matching.filter(row=>searchMatches.has(row.id)).length : matching.length;
@@ -130,13 +131,15 @@ export function selectionCounts(selected, pageRows, matches) {
 
 export function summarize(data, state, now = Date.now()) {
   const anchor = isoStart(state.week);
-  const current = anchor === weekStart(now);
+  const rolling = state.rolling === true;
+  const current = rolling || anchor === weekStart(now);
   const endOfWeek = anchor + 7 * dayMs;
-  const until = current ? Math.max(anchor + 1, Math.min(now, endOfWeek, Date.parse(data.coveredThrough))) : endOfWeek;
+  const until = rolling ? Math.min(now, Date.parse(data.coveredThrough), Date.parse(data.revisionCoveredThrough)) :
+    current ? Math.max(anchor + 1, Math.min(now, endOfWeek, Date.parse(data.coveredThrough))) : endOfWeek;
   let from = until - state.days * dayMs;
-  if (current) from = state.days === 7 ? anchor : dayStart(until - 1) - (state.days - 1) * dayMs;
+  if (current) from = !rolling && state.days === 7 ? anchor : dayStart(until - 1) - (state.days - 1) * dayMs;
   const duration = until - from;
-  const previous = current && state.days === 7 ? from - 7 * dayMs : from - duration;
+  const previous = rolling ? from - state.days * dayMs : current && state.days === 7 ? from - 7 * dayMs : from - duration;
   const priorUntil = previous + duration;
   const complete = covered(data, from, until);
   const priorComplete = covered(data, previous, priorUntil);

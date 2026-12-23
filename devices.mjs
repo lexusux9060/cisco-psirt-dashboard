@@ -7,14 +7,14 @@ const normalize=value=>normalizeProductText(String(value??'')).trim().toLowerCas
 const validVersion=value=>/^[0-9]+(?:[.][0-9]+)*(?:\([0-9a-z]+\)[0-9]*)?(?:[a-z][0-9a-z]*|[-_+][0-9a-z]+(?:[.\-_+][0-9a-z]+)*)?$/i.test(value)&&value.length<=80&&/[1-9]/.test(value);
 const modelKey=value=>normalize(value).replace(/^cisco\s+/,'').replace(/^asa\s+(?=\d)/,'').replace(/\s+(?:series(?:\s+firewalls?)?|firewalls?|switches|routers|appliances)$/,'').trim();
 const modelMatches=(name,input)=>Boolean(input)&&modelKey(name)===modelKey(input);
-const versionKey=value=>normalize(value).replace(/\(([0-9a-z]+)\)(\d*)$/i,(_,part,patch)=>'.'+part+(patch?'.'+patch:''));
+const versionKey=value=>normalize(value).replace(/\s+patch\s+(\d+)$/i,'p$1').replace(/\(([0-9a-z]+)\)(\d*)$/i,(_,part,patch)=>'.'+part+(patch?'.'+patch:''));
 const releaseTrain=value=>versionKey(value).match(/^\d+\.\d+/)?.[0]??'';
-const hardwareFamilies=['Nexus','Firepower','UCS','MDS 9000','WLC'];
+const hardwareFamilies=['Nexus','Firepower','Secure Firewall','Industrial Security','UCS','MDS 9000','WLC'];
 export function validateDevice(input) {
   const platform=devicePlatforms.find(p=>normalize(p)===normalize(input.platform));
   const version=String(input.version??'').trim();
   const model=String(input.model??'').trim();
-  if(!devicePlatforms.includes(platform)||!validVersion(version)||model.length>120)throw Error('請輸入 Cisco 產品平台與有效軟體版本。');
+  if(!devicePlatforms.includes(platform)||!validVersion(version.replace(/\s+patch\s+(\d+)$/i,'p$1'))||model.length>120)throw Error('請輸入 Cisco 產品平台與有效軟體版本。');
   return {platform,version,model};
 }
 
@@ -97,16 +97,49 @@ export function validateDeviceIndex(index,row){
   return index;
 }
 
-export function assessIndex(index,row,input){
-  const device=validateDevice(input);
+// Only a revision-checked original product table with an unambiguous generic
+// software name and explicit affected release is usable as advisory-level evidence.
+const genericSoftware={ISE:/^(?:Cisco )?(?:Identity Services Engine(?: \(ISE\))?|ISE)(?: Software)?$/i,
+  'IOS-XE':/^(?:Cisco )?IOS[ -]XE Software$/i,'IOS XR':/^(?:Cisco )?IOS XR Software$/i,
+  'NX-OS':/^(?:Cisco )?NX-OS Software$/i,ASA:/^(?:Cisco )?(?:Secure Firewall )?(?:Adaptive Security Appliance \(ASA\)|ASA) Software$/i,
+  FTD:/^(?:Cisco )?(?:Secure Firewall )?(?:Threat Defense \(FTD\)|FTD) Software$/i};
+export function articleVersionEvidence(row,input){
+  const device=validateDevice(input),evidence=riskInfo(row).evidence,pattern=genericSoftware[device.platform];
+  if(!pattern||!evidence?.article||evidence.articleMode!=='product-table')return null;
+  const scopes=(evidence.productScopes??[]).filter(s=>pattern.test(s.product));
+  if(scopes.some(s=>s.status!=='affected'))return null;
+  const matches=scopes.flatMap(s=>{
+    const version=s.detail?.match(/^Only Release (\d+(?:\.\d+)+) is affected(?:\s+CSC[a-z]{2}\d{5})*\.?$/i)?.[1];
+    if(!version)return [];
+    const key=versionKey(device.version);
+    if(key===versionKey(version))return [{exact:true,scope:s}];
+    if(key.startsWith(versionKey(version)+'.')||new RegExp('^'+version.replaceAll('.','\\.')+'p\\d+$','i').test(key))return [{exact:false,scope:s}];
+    return [];
+  });
+  if(matches.length!==1)return null;
+  return {...matches[0],fixPlan:(evidence.fixPlan??[]).filter(f=>pattern.test(f.product)).map(f=>f.detail),url:row.url};
+}
+
+const preparedIndexes=new WeakMap();
+function preparedIndex(index,row){
+  if(index?.id?.toLowerCase()!==row.id.toLowerCase()||index.revision!==row.modified)throw Error('Invalid device index');
+  let prepared=preparedIndexes.get(index);
+  if(prepared)return prepared;
   validateDeviceIndex(index,row);
   const facts=index.dictionary.map(([platforms,version,range,model])=>({platforms,version,range,model}));
+  prepared=index.vulnerabilities.map(v=>({cve:v.cve,statuses:Object.fromEntries(groups.map(group=>[group,(v.statuses[group]??[]).map(id=>facts[id])]))}));
+  preparedIndexes.set(index,prepared);
+  return prepared;
+}
+
+export function assessIndex(index,row,input){
+  const device=validateDevice(input);
+  const vulnerabilities=preparedIndex(index,row);
   const affected=[],possible=[],safe=[],unresolved=[],fixes=new Set();
-  const vulnerabilities=index.vulnerabilities;
   for(const vulnerability of vulnerabilities){
     const cve=vulnerability.cve??row.id;
     const status=vulnerability.statuses;
-    const exact=Object.fromEntries(groups.map(group=>[group,(status[group]??[]).map(id=>facts[id]).filter(f=>matches(f,device))]));
+    const exact=Object.fromEntries(groups.map(group=>[group,status[group].filter(f=>matches(f,device))]));
     const confirmed=exact.known_affected.filter(f=>device.model||!f.model);
     const candidate=exact.known_affected.filter(f=>!device.model&&f.model);
     if(confirmed.length)affected.push(cve);
@@ -114,8 +147,7 @@ export function assessIndex(index,row,input){
     else if(exact.under_investigation.length)unresolved.push(cve);
     else if([...exact.fixed,...exact.first_fixed,...exact.known_not_affected].some(f=>device.model||!f.model))safe.push(cve);
     else unresolved.push(cve);
-    for(const id of status.first_fixed??[]){
-      const fact=facts[id];
+    for(const fact of status.first_fixed){
       // First Fixed remains vendor evidence, with model and release branch attached.
       if(fact?.platforms.includes(device.platform)&&fact.version&&!fact.range&&releaseTrain(fact.version)===releaseTrain(device.version)&&(!fact.model||modelMatches(fact.model,device.model)))fixes.add(fact.version+(fact.model?' · '+fact.model:''));
     }
@@ -123,8 +155,10 @@ export function assessIndex(index,row,input){
   const evidence=riskInfo(row).evidence;
   const sourceConflict=(evidence?.articleNotAffected??[]).includes(device.platform)&&(evidence?.conflicts??[]).includes(device.platform);
   const conditional=(evidence?.conditionalProducts??[]).includes(device.platform);
-  const state=affected.length&&!sourceConflict&&!conditional?'affected':affected.length||possible.length?'possible':safe.length&&unresolved.length===0&&vulnerabilities.length&&!sourceConflict&&!conditional?'fixed':'unknown';
-  return {row,state,affected:[...new Set([...affected,...possible])],unresolved:[...new Set(unresolved)],safe:[...new Set(safe)],firstFixed:[...fixes].slice(0,20),sourceConflict,conditional,checkedAt:new Date().toISOString()};
+  const article=articleVersionEvidence(row,device);
+  const articleConflict=Boolean(article&&(!affected.length&&safe.length||sourceConflict));
+  const state=(affected.length||article?.exact)&&!sourceConflict&&!conditional&&!articleConflict?'affected':affected.length||possible.length||article?'possible':safe.length&&unresolved.length===0&&vulnerabilities.length&&!sourceConflict&&!conditional?'fixed':'unknown';
+  return {row,state,affected:[...new Set([...affected,...possible])],unresolved:[...new Set(unresolved)],safe:[...new Set(safe)],firstFixed:[...fixes].slice(0,20),sourceConflict:sourceConflict||articleConflict,conditional,article,checkedAt:new Date().toISOString()};
 }
 export function candidateRows(rows,device) {
   return rows.filter(row=>row.impact!=='Informational'&&(row.products.includes(device.platform) || (device.platform==='NX-OS'&&row.products.includes('Nexus')) || riskInfo(row).evidence?.csafProducts?.includes(device.platform)));
@@ -170,7 +204,8 @@ export async function checkDevices(rows,input,{fetcher=fetch,indexFetcher=typeof
         }catch{}
       }
       if(indexes.size>160)indexes.delete(indexes.keys().next().value);
-      results[index]??={row,state:'unknown',affected:[],firstFixed:[],unavailable:true,reason:'source-unavailable'};
+      const article=articleVersionEvidence(row,device);
+      results[index]??={row,state:article?'possible':'unknown',affected:[],firstFixed:[],article,unavailable:true,reason:article?'article-only':'source-unavailable'};
       onProgress(++done,candidates.length);
     }
   }
@@ -187,6 +222,15 @@ export function deviceResultChanges(previous,results){
     const label=!prior?'首次查核':changed?'狀態或修訂變更':'';
     return {result,current,label,prior,show:Boolean(label)||current.state==='unknown'};
   });
+}
+
+export const repairStatuses=['待確認','評估中','修補中','已處理'];
+export function repairKey(device,row,cve){
+  return JSON.stringify([device.platform,device.version,device.model,row.id.toLowerCase(),row.modified,cve]);
+}
+export function repairRecord(records,device,row,cve){
+  const stored=records[repairKey(device,row,cve)];
+  return {status:repairStatuses.includes(stored?.status)?stored.status:repairStatuses[0],updatedAt:typeof stored?.updatedAt==='string'?stored.updatedAt:''};
 }
 
 export function parseInventory(text) {

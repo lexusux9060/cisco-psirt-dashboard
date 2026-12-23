@@ -1,4 +1,4 @@
-import {advisoryUrl, normalizeProductText} from './catalog.mjs';
+import {advisoryUrl} from './catalog.mjs';
 import {riskInfo} from './risk.mjs';
 
 const navy = '#070f26', muted = '#42576c', blue = '#0072bc';
@@ -73,7 +73,7 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
     products.push(row);
   }
   const rows = report.rows.map(row=>[
-    {stack:[{text:normalizeProductText(row.title),link:advisoryUrl(row.id),color:'#005b98',decoration:'underline'},
+    {stack:[{text:row.title,link:advisoryUrl(row.id),color:'#005b98',decoration:'underline'},
       {text:row.cves.join('、')||row.id,fontSize:8,color:muted,margin:[0,2,0,0]}]},
     {stack:[{text:'首次發布 '+stamp(row.published)},...(Date.parse(row.modified)>Date.parse(row.published)?[{text:'最後更新 '+stamp(row.modified)}]:[])]},
     {stack:[{text:row.impact??'待確認',color:grades[row.impact]??navy},...(riskInfo(row).score!==null?[note('CVSS '+riskInfo(row).score.toFixed(1))]:[]),...(riskInfo(row).known?[note(riskInfo(row).exploitation)]:[])]},

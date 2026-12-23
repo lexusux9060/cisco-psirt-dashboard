@@ -1,15 +1,17 @@
 import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
-import { PRODUCTS as products, SIR as severities, canonicalProducts, normalizeProductText, advisoryUrl } from './catalog.mjs';
+import { PRODUCTS as products, SIR as severities, canonicalProducts, advisoryUrl } from './catalog.mjs';
 import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot, listingErrorMessage } from './cisco-listing.mjs';
-import { trendBins, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
+import { trendBins, dailyTrend, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
 
 
 import {riskInfo, uniqueCves} from './risk.mjs';
+import {CHECK_HISTORY_URL,verifiedCheckHistory} from './health.mjs';
 
 const byId = (id) => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const watchKey = 'cisco-psirt-favorites';
-const state = { days: 7, week: '', product: '', severity: '', change: '', query: '', sort:'priority', trendMode:'first', page: 0, watched:new Set() };
+const state = { days: 7, rolling: false, week: '', product: '', severity: '', change: '', query: '', sort:'priority', trendMode:'first', page: 0, watched:new Set() };
+const quickRanges = [7,14,30,90];
 let reportSelection = new Map();
 const selections = new Map([['',reportSelection]]);
 let archive = null, archiveRequest = null;
@@ -224,7 +226,7 @@ function showArchive(next) {
   if(diff)list.append(el('li','caption','當時封存 '+diff.frozen+' 則 · 最新重算 '+diff.current+' 則。'));
   for (const {row,reason} of diff?.changes ?? []) {
     const item = el('li',null,reason+'　');
-    const link = el('a',null,normalizeProductText(row.title));
+    const link = el('a',null,row.title);
     link.href = row.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -264,6 +266,7 @@ async function selectArchive(week) {
     if (request.signal.aborted) return;
     clearShare();
     state.days = 7;
+    state.rolling = false;
     state.week = week;
     state.page = 0;
     state.detail = null;
@@ -285,15 +288,21 @@ function setFilter(key, value, useArchive=true) {
     leaveArchive();
     state.detail = null;
     pinnedStart = null;
+    state.rolling = key === 'days';
+    if (state.rolling) state.week = localKey(weekStart(Date.now()));
+    else state.days = 7;
   }
   if(key==='trendMode'){state.detail=null;pinnedStart=null;}
   if (key !== 'sort') panePositions = {};
   state[key] = value;
   state.page = 0;
   render();
-  if(useArchive&&['week','days'].includes(key)&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
+  if(useArchive&&key==='week'&&archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
 }
 function toggle(key, value) { setFilter(key, state[key] === value ? '' : value); }
+function periodOption() {
+  return state.rolling || state.days !== 7 ? 'range:'+state.days : state.week;
+}
 function setWeeks() {
   const current = weekStart(Date.now());
   const knownWeeks = Math.min(52,Math.max(1,Math.ceil((current-isoStart(data.coverageStart))/dayMs/7)));
@@ -308,11 +317,29 @@ function setWeeks() {
       select.add(new Option(entry.week,entry.week));
     }
   }
-  if (![...select.options].some(option=>option.value===state.week)) state.week=select.options[1].value;
-  select.add(new Option('近 30 日','range:30'));
-  select.add(new Option('近 90 日','range:90'));
-  select.value=state.days===7?state.week:'range:'+state.days;
+  if (state.rolling) state.week = localKey(current);
+  else if (![...select.options].some(option=>option.value===state.week)) state.week=select.options[1].value;
+  for (const days of quickRanges) select.add(new Option('近 '+days+' 天','range:'+days));
+  select.value=periodOption();
   select.disabled=false;
+}
+
+function renderQuickRanges() {
+  const group = byId('liquid-ranges');
+  const index = state.rolling ? quickRanges.indexOf(state.days) : -1;
+  const previous = Number(group.dataset.rangeIndex ?? -1);
+  group.dataset.rangeIndex = String(index);
+  group.toggleAttribute('data-active',index >= 0);
+  if (index >= 0) group.style.setProperty('--range-index',index);
+  for (const button of group.querySelectorAll('[data-range]')) {
+    button.setAttribute('aria-pressed',String(index >= 0 && Number(button.dataset.range) === state.days));
+  }
+  if (index >= 0 && previous >= 0 && index !== previous && !reducedMotion.matches) {
+    const shape = group.querySelector('.liquid-indicator > span');
+    for (const animation of shape.getAnimations()) animation.cancel();
+    shape.animate([{transform:'scaleX(.94)'},{transform:'scaleX(1.12)',offset:.42},{transform:'scaleX(1)'}],
+      {duration:360,easing:'cubic-bezier(.2,.75,.3,1)'});
+  }
 }
 
 function setWatched(names) {
@@ -427,7 +454,7 @@ function clearDetailLimit() {
 }
 
 function detailLabel(bin) {
-  return state.days === 7 ? dateFmt.format(bin.start) : shortRange(bin.start, bin.end);
+  return dailyTrend(state.days) ? dateFmt.format(bin.start) : shortRange(bin.start, bin.end);
 }
 
 function searchCount(bin) {
@@ -461,7 +488,7 @@ function pinBin(index) {
   drill.textContent = b?.n && view.searchMatches ? '保留搜尋，查看明細' : '查看明細';
   const all = byId('drill-all');
   all.hidden = !b?.n || !view.searchMatches;
-  if (!all.hidden) all.textContent = '清除搜尋，查看該'+(state.days===7?'日':'週')+'全部 '+b.n+' 則';
+  if (!all.hidden) all.textContent = '清除搜尋，查看該'+(dailyTrend(state.days)?'日':'週')+'全部 '+b.n+' 則';
   byId('trend-note').textContent = b
     ? detailLabel(b)+' · 共 '+displayCount(b.n,b.known)+' 則'+searchCount(b)+'。首次發布 '+
       displayCount(b.first,b.known)+'　修訂 '+displayCount(b.revised,b.known)+
@@ -497,16 +524,7 @@ function initNavigation() {
 }
 
 function init() {
-  const compact = byId('compact-view');
-  function setCompact(enabled) {
-    byId('records').classList.toggle('compact-records',enabled);
-    compact.setAttribute('aria-pressed',String(enabled));
-    compact.textContent = enabled ? '詳細檢視' : '精簡檢視';
-    try { localStorage.setItem('psirt-compact-view-v2',String(enabled)); } catch {}
-  }
-  try{setCompact(localStorage.getItem('psirt-compact-view-v2')!=='false');}catch{setCompact(true);}
-  compact.addEventListener('click',()=>setCompact(compact.getAttribute('aria-pressed')!=='true'));
-  byId('select-mode').addEventListener('click',()=>{const enabled=!document.body.classList.contains('selecting');document.body.classList.toggle('selecting',enabled);byId('select-mode').setAttribute('aria-pressed',String(enabled));byId('select-mode').textContent=enabled?'完成選取':'選取';});
+  initPresets();
   byId('device-delta-open').addEventListener('click',async()=>{try{(await import('./devices.js')).openDeviceChecker(data ?? activeData(),{batch:true});}catch{refreshMessage('error','設備異動暫時無法開啟。');}});
   byId('device-open').addEventListener('click',async()=>{
     try { (await import('./devices.js')).openDeviceChecker(data ?? activeData()); }
@@ -525,7 +543,7 @@ function init() {
   });
   byId('watch-summary').addEventListener('click',()=>{
     if (archive || edition) { setFilter('product','watched'); return; }
-    state.days=7;
+    if (!state.rolling) state.days=7;
     setFilter('product','watched');
   });
   byId('archive').addEventListener('change',event=>selectArchive(event.target.value));
@@ -534,7 +552,7 @@ function init() {
     byId('week').focus();
   });
   setWeeks();
-  byId('week').addEventListener('change',e=>{const value=e.target.value;if(value.startsWith('range:'))setFilter('days',Number(value.slice(6)));else{state.days=7;setFilter('week',value);}});
+  byId('week').addEventListener('change',e=>{const value=e.target.value;if(value.startsWith('range:'))setFilter('days',Number(value.slice(6)));else setFilter('week',value);});
   for (const p of products) {
     byId('product').add(new Option(p,p));
     const button=el('button','product'), amount=el('strong',null,'0'), track=el('span','track'), bar=el('i');
@@ -586,18 +604,29 @@ function init() {
       if (hadFocus && control.disabled) byId(other).focus({preventScroll:true});
     });
   }
-  document.querySelectorAll('[data-range]').forEach(button => {
-    button.addEventListener('click', () => setFilter('days', Number(button.dataset.range)));
+  const ranges = [...byId('liquid-ranges').querySelectorAll('[data-range]')];
+  ranges.forEach((button,index) => {
+    button.addEventListener('click', () => {
+      if (!state.rolling || state.days !== Number(button.dataset.range) || edition) setFilter('days',Number(button.dataset.range));
+    });
+    button.addEventListener('keydown',event=>{
+      const next = {ArrowLeft:Math.max(0,index-1),ArrowRight:Math.min(ranges.length-1,index+1),Home:0,End:ranges.length-1}[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      ranges[next].focus({preventScroll:true});
+      ranges[next].click();
+    });
   });
   // Keep keyboard navigation in the same order as the visible controls.
   const filterToggle = byId('filter-toggle');
   let mobileLayout;
   const arrangeControls = () => {
-    const narrow = getComputedStyle(filterToggle).display !== 'none';
+    const narrow = matchMedia('(max-width:900px)').matches;
     if (narrow === mobileLayout) return;
     mobileLayout = narrow;
     const reset = byId('reset');
     const extra = byId('more-filters');
+    extra.inert = narrow&&filterToggle.getAttribute('aria-expanded')!=='true';
     const input = byId('search');
     input.placeholder = narrow ? '搜尋產品、CVE…' : '搜尋標題、公告 ID、產品或 CVE';
     const localNote = byId('local-note');
@@ -614,6 +643,7 @@ function init() {
   filterToggle.addEventListener('click', () => {
     const expanded = filterToggle.getAttribute('aria-expanded') !== 'true';
     filterToggle.setAttribute('aria-expanded', String(expanded));
+    byId('more-filters').inert = !expanded;
     filterToggle.textContent = expanded ? '收合篩選' : '篩選與排序';
   });
   byId('select-page').addEventListener('change', event => {
@@ -665,11 +695,41 @@ function init() {
   }).observe(byId('plot'));
 }
 
+function initPresets(){
+  const key='psirt-filter-presets-v1',select=byId('preset-select'),name=byId('preset-name'),status=byId('preset-status');
+  let presets=[];
+  try{const stored=JSON.parse(localStorage.getItem(key));if(Array.isArray(stored))presets=stored.filter(x=>typeof x?.name==='string'&&x.name.length<=40&&x.filters&&typeof x.filters==='object').slice(0,20);}catch{}
+  const redraw=chosen=>{select.replaceChildren(new Option('選擇條件',''),...presets.map((p,i)=>new Option(p.name,String(i))));select.value=chosen??'';};
+  const persist=()=>{try{localStorage.setItem(key,JSON.stringify(presets));return true;}catch{return false;}};
+  redraw();
+  byId('preset-save').onclick=()=>{
+    const label=name.value.trim();
+    if(!label){status.textContent='請輸入條件名稱。';return;}
+    if(state.product==='group'){status.textContent='請先選取個人產品或全部產品。';return;}
+    const existing=presets.findIndex(p=>p.name===label);
+    if(existing<0&&presets.length>=20){status.textContent='最多儲存 20 組常用篩選。';return;}
+    const filters=Object.fromEntries(['week','days','rolling','product','severity','change','query','sort','trendMode'].map(k=>[k,state[k]]));
+    const index=existing<0?presets.length:existing;presets[index]={name:label,filters};redraw(String(index));
+    status.textContent=persist()?'已儲存目前條件。':'本次頁面已儲存，瀏覽器無法永久保存。';
+  };
+  byId('preset-apply').onclick=()=>{
+    const item=select.value!==''?presets[Number(select.value)]:null;
+    if(!item){status.textContent='請選擇已儲存條件。';return;}
+    const f=item.filters,rolling=f.rolling===true;
+    if(!quickRanges.includes(f.days)||(!rolling&&f.days!==7)||!['priority','risk','updated'].includes(f.sort)||!['first','latest'].includes(f.trendMode)||typeof f.query!=='string'||f.query.length>250||
+      !['product','severity','change'].every(k=>[...byId(k).options].some(o=>o.value===f[k]))||(!rolling&&![...byId('week').options].some(o=>o.value===f.week))){status.textContent='其中部分條件已不可用，請重新儲存。';return;}
+    leaveArchive();Object.assign(state,{days:f.days,rolling,week:rolling?localKey(weekStart(Date.now())):f.week,product:f.product,severity:f.severity,change:f.change,query:f.query,sort:f.sort,trendMode:f.trendMode,detail:null,page:0});pinnedStart=null;panePositions={};byId('search').value=state.query;render();
+    if(!rolling&&archiveOptions().some(e=>e.week===state.week))selectArchive(state.week);
+    status.textContent='已套用 '+item.name+'。';
+  };
+  byId('preset-remove').onclick=()=>{if(select.value==='')return;presets.splice(Number(select.value),1);redraw();status.textContent=persist()?'已移除條件。':'本次頁面已移除。';};
+}
+
 function resetFilters() {
   leaveArchive();
   pinnedStart = null;
   panePositions = {};
-  Object.assign(state, {detail:null, days:7, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'priority',trendMode:'first', page:0});
+  Object.assign(state, {detail:null, days:7, rolling:false, week:byId('week').options[1].value, product:'', severity:'', change:'', query:'', sort:'priority',trendMode:'first', page:0});
   byId('search').value = '';
   render();
   if(archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
@@ -695,9 +755,10 @@ function renderActiveFilters() {
 function renderProducts() {
   const grid = byId('products');
   const focused = grid.contains(document.activeElement) ? document.activeElement : null;
-  const max = Math.max(1, view.products[0].total);
+  const ordered=[...view.products].sort((a,b)=>Number(a.name==='其他')-Number(b.name==='其他'));
+  const max = Math.max(1,...ordered.filter((p,i)=>showAllProducts||i<5||p.name===state.product).map(p=>p.total));
   const generation = dashboardGeneration;
-  view.products.forEach(({name,total,display}, index) => {
+  ordered.forEach(({name,total,display}, index) => {
     const p = nodes.products.get(name);
     p.button.setAttribute('aria-pressed', state.product === name);
     p.button.hidden = state.product !== name && !showAllProducts && (index >= 5 || total === 0);
@@ -711,8 +772,8 @@ function renderProducts() {
     else setBar();
   });
   const other = view.selected.filter(row=>row.products.includes('其他'));
-  byId('other-note').hidden = nodes.products.get('其他').button.hidden || !other.length;
-  byId('other-note').textContent=other.some(row=>row.impact!=='Informational')?'其他含未映射的受影響產品，公告詳情可查看原名稱。':'其他為一般資訊通知。';
+  byId('other-note').hidden = !other.length;
+  byId('other-note').textContent='其他 '+other.length+' 則 · '+(other.some(row=>row.impact!=='Informational')?'未映射產品可在公告詳情查看原名稱。':'一般資訊通知。');
   if (focused) (focused.hidden ? byId('show-products') : focused).focus({preventScroll:true});
   const button = byId('show-products');
   button.textContent = showAllProducts ? '收合產品清單' : '顯示全部 ' + products.length + ' 個平台';
@@ -732,13 +793,22 @@ function periodLabel() {
 }
 
 function render(quiet = false) {
-  view = summarize(activeData(), state, edition?.now ?? Date.now());
+  const snapshot = activeData(), now = edition?.now ?? Date.now();
+  view = summarize(snapshot, state, now);
+  if (state.rolling && state.detail) {
+    const bin = trendBins(snapshot,view,state.days).find(item=>item.start===state.detail.start);
+    if (!bin || bin.end!==state.detail.end) {
+      state.detail = bin ? {start:bin.start,end:bin.end} : null;
+      if (!bin) pinnedStart = null;
+      view = summarize(snapshot,state,now);
+    }
+  }
   const generation = ++dashboardGeneration;
   const {selected,complete,unknown,allCount} = view;
   for (const name of ['product','severity','change','sort']) byId(name).value = state[name];
-  byId('week').value=state.days===7?state.week:'range:'+state.days;
+  byId('week').value=periodOption();
   byId('trend-mode').value=state.trendMode;
-  document.querySelectorAll('[data-range]').forEach(button => button.setAttribute('aria-pressed', state.days === Number(button.dataset.range)));
+  renderQuickRanges();
   renderActiveFilters();
   const total = displayCount(selected.length, complete);
   const overview = (complete ? '符合 ' : '已核對 ') + total + ' 則';
@@ -787,7 +857,7 @@ function render(quiet = false) {
   hasRendered = true;
 }
 function plotTrend(resizing = false, measuredWidth) {
-  const step=state.days===7?1:7;
+  const step=dailyTrend(state.days)?1:7;
   byId('trend-unit').textContent=(step===1?'每日':'每週')+'公告數 · '+(state.severity || '全級別');
   bins = trendBins(activeData(),view,state.days);
   const generation=++plotGeneration;
@@ -959,7 +1029,7 @@ function renderSelectionDialog() {
   byId('export-visible').disabled = !visible;
   byId('selection-list').replaceChildren(...items.map(row => {
     const line = el('div','choice-line');
-    const title = el('div',null,normalizeProductText(row.title));
+    const title = el('div',null,row.title);
     const scope = !row.visible ? '條件外' : pageRows.some(item=>item.id===row.id) ? '本頁' : '其他頁';
     title.append(el('p','caption',scope + ' · ' + row.selection));
     const remove = el('button','button link-button','移除');
@@ -991,16 +1061,6 @@ function exportSelection(onlyVisible) {
   withReports(reports => reports.openSelectedReport(items,source));
 }
 
-function shortAdvisoryTitle(title){
-  const exactTitles=new Map([
-    ['Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software VPN Web Server Remote Code Execution Vulnerability','ASA／FTD VPN Web 伺服器遠端程式碼執行弱點'],
-    ['Cisco Secure Firewall Adaptive Security Appliance and Secure Firewall Threat Defense Software SSL VPN Vulnerabilities','ASA／FTD SSL VPN 多項弱點'],
-    ['Vulnerabilities in nginx Affecting Cisco Products: November 2026','nginx 影響 Cisco 產品的弱點（2026 年 11 月）']
-  ]);
-  if(exactTitles.has(title))return exactTitles.get(title);
-  // Retain the full English title when a precise short translation is unavailable.
-  return title;
-}
 function createRecord(row, changedWeek = null) {
   const card = el('article','advisory');
   const content = el('div');
@@ -1011,12 +1071,10 @@ function createRecord(row, changedWeek = null) {
   if (row.productEvidence === 'Cisco 公告標題' && row.impact !== 'Informational') {
     meta.append(el('span','pending-label','依標題分類 · 待查核'));
   } else if (row.productEvidence === '產品待複核') meta.append(el('span','pending-label',row.productEvidence));
-  const title = normalizeProductText(row.title);
-  const summaryTitle=shortAdvisoryTitle(title);
+  const title = row.title;
   const detail = el('details','record-detail');
   const count = row.cves.length ? row.cves.length + ' 項 CVE' : '公告詳情';
   detail.append(el('summary',null,count));
-  if(summaryTitle!==title)detail.append(el('p','original-title',title));
   detail.append(el('p',null,row.id));
   if (row.cves.length) detail.append(el('p', null, row.cves.join('、')));
   detail.append(recordDate('首次發布',row.published), recordDate('最後更新',row.modified));
@@ -1038,7 +1096,7 @@ function createRecord(row, changedWeek = null) {
     for(const scope of risk.evidence?.productScopes??[])detail.append(el('p',null,scope.status==='affected'?'受影響條件 · '+scope.product:'排除條件 · '+scope.product));
     if(risk.evidence?.exploitationConflict)detail.append(el('p',null,'利用狀態來源存在差異，需核對原文。'));
     if(risk.evidence?.unmappedNames?.length)detail.append(el('p',null,'其他受影響產品 · '+risk.evidence.unmappedNames.join('、')));
-    const heading=el('h3',null,summaryTitle);if(summaryTitle!==title)heading.title=title;
+    const heading=el('h3',null,title);
     content.append(meta,heading,line);
     if (risk.evidence?.checkedAt || risk.evidence?.articleCheckedAt) detail.append(el('p',null,'證據查核 · '+stampFmt.format(Date.parse(risk.evidence.articleCheckedAt ?? risk.evidence.checkedAt))));
     if (risk.evidence?.articleNote) detail.append(el('p',null,risk.evidence.articleNote));
@@ -1054,9 +1112,9 @@ function createRecord(row, changedWeek = null) {
   } else content.append(meta,el('h3',null,title));
   const info = el('div','record-products');
   const ordered=[...row.products].sort((a,b)=>Number(state.watched.has(b))-Number(state.watched.has(a)));
-  const displayed=ordered.slice(0,3);
-  info.append(el('span',null,displayed.join('、')+(row.products.length>3?' 等 '+row.products.length+' 類':'')),detail);
-  if(row.products.length>3)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、')));
+  const displayed=ordered.slice(0,4);
+  info.append(el('span',null,displayed.join('、')+(row.products.length>4?' 等 '+row.products.length+' 類':'')),detail);
+  if(row.products.length>4)detail.append(el('p',null,'全部影響產品 · '+row.products.join('、')));
   content.append(info);
 
   const link = el('a','source-link','查看 Cisco ↗');
@@ -1158,6 +1216,8 @@ async function checkWorkflowStatus() {
 
 function renderSharedStatus() {
   const status = sharedUpdateState(shared,Date.now(),workflowRuns);
+  const reconciliation=shared?.sourceChecks?.reconciliation;
+  const sourceReview=Boolean(reconciliation?.missing?.length||reconciliation?.different?.length||shared?.sourceChecks?.secondary?.state==='difference');
   const label = {unavailable:'資料讀取失敗',healthy:'正常',delayed:'延遲',running:'更新中',failed:'更新失敗'}[status];
   const messages = {
     unavailable:'暫時無法讀取共用資料，可在此瀏覽器重試。',
@@ -1166,11 +1226,11 @@ function renderSharedStatus() {
     failed:'最近一次 GitHub 更新失敗。備援排程將重試，可先在此瀏覽器查詢。'
   };
   const badge = byId('shared-health');
-  byId('schedule-state').hidden=status==='healthy';
-  badge.textContent = label;
-  badge.dataset.state = status;
-  byId('schedule-warning').hidden = status==='healthy';
-  byId('schedule-message').textContent = messages[status] ?? '';
+  byId('schedule-state').hidden=status==='healthy'&&!sourceReview;
+  badge.textContent = status==='healthy'&&sourceReview?'來源待核對':label;
+  badge.dataset.state = status==='healthy'&&sourceReview?'delayed':status;
+  byId('schedule-warning').hidden = status==='healthy'&&!sourceReview;
+  byId('schedule-message').textContent = status==='healthy'&&sourceReview?'來源資料存在差異，已保留公告，請查看更新紀錄。':messages[status] ?? '';
 }
 
 function showFreshness() {
@@ -1178,7 +1238,25 @@ function showFreshness() {
   byId('local-status').hidden = !local;
   if (local) byId('local-at').textContent = stampFmt.format(Date.parse(local.checkedAt));
   renderSharedStatus();
+  checkLatestVerification();
   if (updatePending(shared,Date.now())) checkWorkflowStatus();
+}
+
+let verificationRequest=0,verificationEdition='',verificationAt=0;
+async function checkLatestVerification(){
+  const node=byId('verified-check'),editionId=shared?.edition;
+  if(!editionId){node.hidden=true;return;}
+  if(verificationEdition===editionId&&Date.now()-verificationAt<15*60000)return;
+  verificationEdition=editionId;verificationAt=Date.now();node.hidden=true;
+  const generation=++verificationRequest;
+  try{
+    const response=await fetch(CHECK_HISTORY_URL+'?check='+Date.now(),{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(!response.ok)return;
+    const [latest]=verifiedCheckHistory(await response.json(),editionId);
+    if(generation!==verificationRequest||shared?.edition!==editionId||!latest||latest.checkedAt<=shared.checkedAt)return;
+    node.textContent=' · 查核 '+stampFmt.format(Date.parse(latest.checkedAt))+'（無變更）';
+    node.hidden=false;
+  }catch{}
 }
 
 function displayReport(report) {
@@ -1328,7 +1406,7 @@ function setArchives() {
 
 function extendDetail(report) {
   if (state.detail && view?.current && state.detail.end === view.until) {
-    const limit = state.days === 7 ? state.detail.start + dayMs : weekStart(state.detail.start) + 7*dayMs;
+    const limit = dailyTrend(state.days) ? state.detail.start + dayMs : weekStart(state.detail.start) + 7*dayMs;
     state.detail.end = Math.min(limit, Date.parse(report.coveredThrough));
   }
 }
@@ -1449,7 +1527,7 @@ async function start(){
     }
     if (!newer) local = null;
     displayReport(local ?? shared);
-    if(!location.hash.startsWith('#view=')&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))await selectArchive(state.week);
+    if(!location.hash.startsWith('#view=')&&!state.rolling&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))await selectArchive(state.week);
   } catch {
     if (local) {
       local.stale = true;

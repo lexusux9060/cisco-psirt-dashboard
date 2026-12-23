@@ -1,4 +1,4 @@
-import {SIR, advisoryUrl, normalizeProductText} from './catalog.mjs';
+import {SIR, advisoryUrl} from './catalog.mjs';
 import {summarize, localKey} from './summary.mjs';
 import {riskInfo,riskChanges} from './risk.mjs';
 
@@ -38,7 +38,7 @@ export function exportTables({state,view,selection,source,snapshot}, chosen, per
     const ids = [...new Set(row.cves.map(id=>id.toUpperCase()))];
     for (const cve of perCVE && ids.length ? ids : [ids.join('、')]) {
       lines.push([row.id,cve,row.impact || '未評級',chosen ? row.selection : row.change,
-        timestamp(row.published),timestamp(row.modified),names(row.products),normalizeProductText(row.title),
+        timestamp(row.published),timestamp(row.modified),names(row.products),row.title,
         row.productEvidence || '',advisoryUrl(row.id),riskInfo(row).score ?? '待確認',riskInfo(row).exploitation,riskInfo(row).fix,riskInfo(row).conflict.join('、'),riskInfo(row).evidence?.checkedAt ?? '']);
     }
   }
@@ -60,7 +60,7 @@ export function exportTables({state,view,selection,source,snapshot}, chosen, per
 // In a live comparison there is just one latest row per ID. Its activity in
 // each week determines first publication vs. revision.
 export function compareReports(baseline,target,state,now) {
-  const weekView = item=>summarize(item.snapshot,{...state,week:item.week,days:7,detail:null},now);
+  const weekView = item=>summarize(item.snapshot,{...state,week:item.week,days:7,rolling:false,detail:null},now);
   const left = weekView(baseline), right = weekView(target);
   if (!left.complete || !right.complete) return null;
   const sameWeek = baseline.week===target.week;
@@ -100,7 +100,7 @@ export function comparisonTables(result,baseline,target,state) {
     tones:records.map(item=>item.type),rows:records.map(({label,a,b,row})=>[
       label,row.id,names(row.cves),a ? a.impact || '未評級':'',b ? b.impact || '未評級':'',
       a ? names(a.products):'',b ? names(b.products):'',a?timestamp(a.modified):'',b?timestamp(b.modified):'',
-      normalizeProductText(row.title),baseline.week+' · '+baseline.source,target.week+' · '+target.source,advisoryUrl(row.id),a?riskInfo(a).score??'待確認':'',b?riskInfo(b).score??'待確認':'',a?riskInfo(a).exploitation:'',b?riskInfo(b).exploitation:'',a?riskInfo(a).fix:'',b?riskInfo(b).fix:''])};
+      row.title,baseline.week+' · '+baseline.source,target.week+' · '+target.source,advisoryUrl(row.id),a?riskInfo(a).score??'待確認':'',b?riskInfo(b).score??'待確認':'',a?riskInfo(a).exploitation:'',b?riskInfo(b).exploitation:'',a?riskInfo(a).fix:'',b?riskInfo(b).fix:''])};
   return tables(summary,details,[['基準',baseline.source+' · '+rangeLabel(left)],['基準查核時間',timestamp(baseline.snapshot.checkedAt)],
     ['比較',target.source+' · '+rangeLabel(right)],['比較查核時間',timestamp(target.snapshot.checkedAt)],
     ['比較範圍','依週次與明細搜尋比較，不套用趨勢指定日期。僅出現在基準的公告不代表已修復。'],
