@@ -577,11 +577,13 @@ function init() {
     updateTrendSearch();
     renderRecords();
   });
-  for (const [id, offset] of [['previous', -1], ['next', 1]]) {
-    byId(id).addEventListener('click', () => {
+  for (const [id, other, offset] of [['previous', 'next', -1], ['next', 'previous', 1]]) {
+    const control = byId(id);
+    control.addEventListener('click', () => {
+      const hadFocus = document.activeElement === control;
       state.page += offset;
-      renderRecords();
-      byId('records-title').focus();
+      renderRecords({pageOnly:true});
+      if (hadFocus && control.disabled) byId(other).focus({preventScroll:true});
     });
   }
   document.querySelectorAll('[data-range]').forEach(button => {
@@ -1085,7 +1087,7 @@ function createRecord(row, changedWeek = null) {
   return card;
 }
 
-function renderRecords() {
+function renderRecords({pageOnly = false} = {}) {
   const sorted = view.matching;
   const pageSize = 8;
   const pages = Math.max(1,Math.ceil(sorted.length / pageSize));
@@ -1104,9 +1106,10 @@ function renderRecords() {
     empty.append(reset);
     list.append(empty);
   }
-  renderDetailScope();
+  byId('records-scroll').scrollTop = 0;
+  if (!pageOnly) renderDetailScope();
   byId('pager').hidden = pages <= 1;
-  byId('page').textContent = state.page+1 + ' / ' + pages;
+  byId('page').textContent = '第 ' + (state.page+1) + ' / ' + pages + ' 頁';
   byId('previous').disabled = state.page === 0;
   byId('next').disabled = state.page === pages-1;
   renderReportSelection();

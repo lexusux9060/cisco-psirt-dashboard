@@ -6,6 +6,12 @@
 
 共用資料以台灣時間週一 08:00 後更新。GitHub Actions 於 08:07 發起查核，另於 08:37、10:37、12:37、16:37 核對公開快照，缺資料才補跑。排程可能延遲。維護者可從 [Actions](https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml) 手動執行。
 
+## v1.7.1 公告明細操作
+
+- 公告明細支援獨立捲動，可使用滾輪、拖曳捲軸、觸控或鍵盤操作。搜尋、設備查核、選取控制及分頁按鈕位於清單外。
+- 上一頁與下一頁僅更新公告清單及選取狀態，保留整個網頁的位置、統計與右側圖表，並回到該頁清單起點。跨頁勾選持續有效，仍可產生已選公告 PDF。
+- 多頁時依視窗高度維持清單可視區，最末頁不因公告較少而造成版面跳動；單頁公告仍依內容高度呈現。
+
 ## v1.7.0 設備與週報
 
 - Cisco Security Impact Rating 保留 Critical（紅）、High（橘）、Medium（藍）、Low（灰）、Informational（淺灰）。[Cisco 安全弱點政策](https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html) 說明 Low 通常透過 RNE 發布。

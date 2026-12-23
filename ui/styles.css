@@ -345,6 +345,30 @@ summary:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 .record-products { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .85rem; margin-top: .25rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
 .empty { background: var(--surface); border-radius: var(--panel-radius); padding: 1.125rem; color: var(--muted); font-size: .875rem; margin-top: .625rem; }
 .pager { display: flex; justify-content: flex-end; align-items: center; gap: .625rem; font-size: .875rem; }
+.records-scroll {
+  --records-height: clamp(13rem, 52dvh, 34rem);
+  max-block-size: var(--records-height);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+/* Keep pagination and the adjacent analysis in place on short final pages. */
+.records:has(.pager:not([hidden])) .records-scroll {
+  block-size: var(--records-height);
+  overscroll-behavior-y: contain;
+}
+.records-scroll:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.records-scroll::-webkit-scrollbar { width: 10px; }
+.records-scroll::-webkit-scrollbar-track { background: var(--surface); border-radius: 8px; }
+.records-scroll::-webkit-scrollbar-thumb { background: var(--control-line); border: 2px solid var(--surface); border-radius: 8px; }
+.records-scroll::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+@supports not selector(::-webkit-scrollbar) {
+  .records-scroll { scrollbar-color: var(--control-line) var(--surface); }
+}
+#pager { font-variant-numeric: tabular-nums; margin-block-start: .4rem; }
+@media (pointer:coarse) {
+  .records:has(.pager:not([hidden])) .records-scroll { overscroll-behavior-y: auto; }
+}
 .source-link { font-weight:600; font-size:.875rem; text-decoration:none; padding:.6rem .15rem; }
 .source-link:hover { text-decoration:underline; }
 .record-detail[open] { width:100%; }
