@@ -29,9 +29,10 @@ test('PDF definition keeps the same filter scope, product count, date and clicka
 test('native customer PDF keeps coverage and scope without internal messages or raw keywords',()=>{
   const coverageThrough='資料涵蓋至 2026-12-20 23:59:59（台灣時間）';
   const products=[...report.products,{name:'Unconfirmed platform',display:'未確認',total:0}];
-  const {content}=dashboardPdfDefinition({...report,products,coverageThrough,coverageLimited:true,searchFiltered:true,query:'PRIVATE-SEARCH-PLACEHOLDER',warning:'共用週報待更新'},logo,trend);
+  const {content}=dashboardPdfDefinition({...report,products,coverageThrough,dataBasis:'發布時封存',coverageLimited:true,searchFiltered:true,query:'PRIVATE-SEARCH-PLACEHOLDER',warning:'共用週報待更新'},logo,trend);
   assert.ok(content.some(item=>item.text===coverageThrough));
   const json=JSON.stringify(content);
+  assert.match(json,/資料版本：發布時封存/);
   assert.match(json,/僅統計已收錄公告/);
   assert.match(json,/明細已套用關鍵字篩選/);
   assert.doesNotMatch(json,/共用查核|共用週報待更新|PRIVATE-SEARCH-PLACEHOLDER|Unconfirmed platform/);

@@ -39,6 +39,7 @@ const entry={week:archive.week,checkedAt:archive.snapshot.checkedAt,sha256:jsonH
 const pinned={...shared,checkedAt:'2026-12-23T02:45:00.000Z',coveredThrough:'2026-12-23T02:30:00.000Z',revisionCoveredThrough:'2026-12-23T02:20:00.000Z'};
 const pinnedId=jsonHash(pinned);
 const legacy=shareLink(site,{days:7,week:'2026-12-21',sort:'priority',query:'',product:'ASA',severity:'',change:''},{...pinned,edition:pinnedId},null,Date.parse(pinned.checkedAt));
+const legacyWeek=shareLink(site,{days:7,week:entry.week,sort:'priority',query:''},archive.snapshot,entry,Date.parse(archive.snapshot.checkedAt));
 const deviceStub=`export function openDeviceChecker(snapshot,options){
   window.deviceCall={checkedAt:snapshot.checkedAt,options};
   document.querySelector('#device-single').hidden=Boolean(options?.batch);
@@ -77,6 +78,118 @@ async function fixture(page,useLocal=false){
 
 const cutoff=(page,value)=>page.waitForFunction(value=>document.querySelector('#coverage-through')?.textContent.includes(value),value);
 
+test('an in-flight archive blocks both exports and a failed archive explicitly labels the PDF as recalculated', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    page.setDefaultTimeout(4000);
+    await fixture(page);
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    await page.route(`**/data/archives/${entry.week}.json`,async route=>{await gate;await route.fulfill({status:503});});
+    await page.goto(site);
+    await page.locator('#archive-message').filter({hasText:'正在核對'}).waitFor();
+    await page.locator('#records article input').first().check();
+    const blocked=[await page.locator('#report-tools').isDisabled(),await page.locator('#export-selected').isDisabled()];
+    release();
+    assert.deepEqual(blocked,[true,true]);
+    await page.locator('#archive-message').filter({hasText:'最新資料重算'}).waitFor();
+    await page.locator('#report-tools').click();
+    await page.locator('#report-content').getByText('資料版本：依最新資料重算',{exact:true}).waitFor();
+    await page.locator('#save-report').click();
+    assert.match(await page.locator('#report-print').textContent(),/資料版本：依最新資料重算/);
+  }finally{await browser.close();}
+});
+
+test('pinned share opens on a fresh browser even if the latest snapshot fails; a good visit enables ordinary fallback', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const fresh=await browser.newPage({reducedMotion:'reduce'});
+    fresh.setDefaultTimeout(3500);
+    await fixture(fresh);
+    await fresh.route('**/data/advisories.json',route=>route.fulfill({status:503}));
+    await fresh.goto(legacy);
+    await fresh.locator('#shared-view').waitFor();
+    await cutoff(fresh,'2026-12-23 10:20:00');
+    assert.ok(await fresh.locator('#device-open').isDisabled());
+    assert.ok(await fresh.locator('#period-open').isDisabled());
+    assert.equal(await fresh.locator('#startup-recovery').isVisible(),false);
+    await fresh.goto(legacyWeek);
+    await fresh.locator('#archive-info:visible').waitFor();
+    await cutoff(fresh,'2026-12-20 23:59:59');
+    assert.equal(await fresh.locator('#report-tools').isEnabled(),true);
+    const warm=await browser.newPage({reducedMotion:'reduce'});
+    warm.setDefaultTimeout(3500);
+    await fixture(warm);
+    await warm.goto(site);
+    await warm.locator('#archive-info').waitFor();
+    await warm.route('**/data/advisories.json',route=>route.fulfill({status:503}));
+    await warm.reload();
+    await warm.locator('#shared-cache-status').waitFor();
+    await warm.locator('#archive-info').waitFor();
+    assert.equal(await warm.locator('#startup-recovery').isVisible(),false);
+  }finally{await browser.close();}
+});
+
+test('320px advanced filters open below always-available search and IME does not replace results before commit', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({viewport:{width:320,height:720},reducedMotion:'reduce'});
+    page.setDefaultTimeout(3500);
+    await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info').waitFor();
+    const search=page.locator('#search');
+    const y=(await search.boundingBox()).y;
+    await page.locator('#filter-toggle').click();
+    await page.evaluate(()=>scrollTo(0,0));
+    const [s,f]=await Promise.all([search.boundingBox(),page.locator('#more-filters').boundingBox()]);
+    assert.ok(s.y<720 && f.y>s.y && Math.abs(s.y-y)<4);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+    await search.evaluate(e=>{
+      e.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+      e.value='中文查詢';
+      e.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+    });
+    assert.equal(await page.locator('#records article').count(),1);
+    await search.dispatchEvent('compositionend');
+    assert.equal(await page.locator('#record-count').textContent(),'明細命中 0／1 則');
+    assert.equal(await page.locator('#total').textContent(),'1');
+  }finally{await browser.close();}
+});
+
+test('background check skips a known edition but verifies the snapshot when metadata changes', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    page.setDefaultTimeout(3500);
+    await fixture(page);
+    let edition=editionId, snapshots=0;
+    const newer={...shared,edition:'b'.repeat(64),checkedAt:'2026-12-24T03:59:00.000Z',coveredThrough:'2026-12-24T03:50:00.000Z',revisionCoveredThrough:'2026-12-24T03:45:00.000Z',archives:[entry]};
+    await page.route('**/version.json',route=>route.fulfill({json:{edition}}));
+    await page.route('**/data/advisories.json',route=>{
+      snapshots++;
+      return route.fulfill({json:edition===editionId?{...shared,archives:[entry]}:newer});
+    });
+    await page.goto(site);
+    await page.locator('#archive-info').waitFor();
+    const focus=async minutes=>{
+      await page.clock.setFixedTime(now+minutes*60000);
+      const response=page.waitForResponse('**/version.json');
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      assert.ok((await response).ok());
+    };
+    await focus(2);
+    await page.waitForLoadState('networkidle');
+    assert.equal(snapshots,1);
+    edition=newer.edition;
+    await focus(4);
+    await page.locator('#update-notice:visible').waitFor();
+    assert.equal(snapshots,2);
+    await cutoff(page,'2026-12-20 23:59:59');
+  }finally{await browser.close();}
+});
+
 async function verifyDevice(page,button,expected){
   await page.locator(button).click();
   const dialog=page.locator('#device-dialog[open]');
@@ -106,6 +219,7 @@ test('one-click dashboard preview and device buttons use the exact snapshot and 
     await page.locator('#report-preview[open]').waitFor();
     const label=await page.locator('#coverage-through').textContent();
     assert.ok((await page.locator('#report-content').textContent()).includes(label));
+    assert.match(await page.locator('#report-content').textContent(),/資料版本：發布時封存/);
     assert.ok(await page.locator('#email-report').isVisible());
     await page.locator('#save-report').click();
     assert.ok((await page.locator('#report-print').textContent()).includes(label));
@@ -191,7 +305,7 @@ test('calendar spans months, reopens exact archives, and search and filter chips
     assert.equal(await row.locator('h3 + .record-products a.source-link').count(),1);
     await page.locator('#records article input').first().check();
     await page.locator('#search').fill('not matched');
-    assert.equal(await page.locator('#record-count').textContent(),'搜尋命中 0／1 則');
+    assert.equal(await page.locator('#record-count').textContent(),'明細命中 0／1 則');
     assert.equal(await page.locator('#total').textContent(),'1');
     await click('#clear-search');
     assert.ok(await page.locator('#records article input').first().isChecked());

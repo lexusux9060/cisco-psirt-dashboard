@@ -36,4 +36,4 @@ jobs:
         run: |
           export PSIRT_CHROME="$(command -v google-chrome)"
           test -x "$PSIRT_CHROME" || { echo "::error::Google Chrome executable unavailable"; exit 1; }
-          node --test
+          npm test

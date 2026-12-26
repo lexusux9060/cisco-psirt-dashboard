@@ -243,6 +243,7 @@ export function openDashboardReport(report) {
   const settings = '篩選 ' + report.filters.join(' · ');
   reportContent.append(node('p',settings,'report-muted'));
   if (report.coverageThrough) reportContent.append(node('p',report.coverageThrough,'report-muted'));
+  if (report.dataBasis) reportContent.append(node('p','資料版本：'+report.dataBasis,'report-muted'));
   if (report.coverageLimited) reportContent.append(node('p','僅統計已收錄公告，未確認不代表 0 則。','report-muted'));
   reportContent.append(node('p','全級別 ' + report.allCount + ' 則　符合篩選 ' + report.total +
     '　明細顯示 ' + report.detailCount + ' 則','report-muted'));

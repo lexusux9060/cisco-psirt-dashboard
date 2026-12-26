@@ -117,7 +117,7 @@ jobs:
       - name: 安裝已鎖定的 PDF 建置依賴
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: 驗證週報與產品分類
-        run: node --test
+        run: npm test
       - uses: actions/configure-pages@v5
       - name: 讀取 Cisco 並建置
         id: pages

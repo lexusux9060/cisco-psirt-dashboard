@@ -1,7 +1,7 @@
 import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
 import { PRODUCTS as products, SIR as severities, canonicalProducts, advisoryUrl } from './catalog.mjs';
 import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot, listingErrorMessage } from './cisco-listing.mjs';
-import { calendarPeriod, calendarWeek, trendBins, dailyTrend, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart } from './summary.mjs';
+import { calendarPeriod, calendarWeek, trendBins, dailyTrend, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart, withDetails, updateTrendHits } from './summary.mjs';
 import { initPeriodPicker } from './period-picker.js';
 
 
@@ -15,8 +15,9 @@ const state = { days: 7, rolling: false, week: '', range:null, product: '', seve
 const quickRanges = [7,14,30,90];
 let reportSelection = new Map();
 const selections = new Map([['',reportSelection]]);
-let archive = null, archiveRequest = null;
+let archive = null, archiveRequest = null, recalculated = false;
 const refreshCacheKey = 'cisco-psirt-pages-report-v1';
+const sharedCacheKey = 'cisco-psirt-pages-shared-v1';
 const nodes = { metrics: new Map(), products: new Map(), ring: new Map() };
 const dateFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric' });
 const stampFmt = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', dateStyle: 'short', timeStyle: 'short' });
@@ -29,6 +30,7 @@ let data, trendFrame, trendValues, trendMax, trendWidth;
 let plotGeneration = 0, dashboardGeneration = 0, hasRendered = false, refreshing = false;
 
 let shared, local, view, edition;
+let cachedShared, shareOnly = false;
 let showAllProducts = false;
 let loadingReport = false;
 let pageRows = [], changes = [], bins = [];
@@ -151,10 +153,8 @@ function clearShare() {
   }
 }
 
-async function openShare() {
-  try {
-    const {restoreLink} = await import('./share.mjs');
-    const link = await restoreLink(location.hash,archiveOptions());
+function openShare(link) {
+  if (link) {
     Object.assign(state,link.filters,{range:null});
     if (state.product==='group') {
       byId('product').add(new Option('分享產品（'+state.group.join('、')+'）','group'),1);
@@ -169,17 +169,13 @@ async function openShare() {
       byId('local-note').textContent = '回到最新資料後可立即更新';
     }
     byId('shared-label').textContent = '分享檢視 · '+stampFmt.format(Date.parse(activeData().checkedAt))+
-      ' 的資料。'+(state.product==='group' ? '產品篩選為 '+state.group.join('、')+'。' : '')+'切換期間可返回最新資料。';
+      ' 的資料。'+(state.product==='group' ? '產品篩選為 '+state.group.join('、')+'。' : '');
     render(true);
-  } catch {
+  } else {
     byId('shared-label').textContent = '未能驗證分享連結或指定版本。以下為預設檢視，未套用分享條件。';
   }
   byId('shared-view').hidden = false;
 }
-const archiveLabel = () => {
-  const version = archive.version.startsWith('v') ? archive.version : '快照 ' + archive.version.slice(0,7);
-  return '發布當時 · ' + version;
-};
 function archiveOptions() {
   const options = shared?.archives ?? data.archives;
   return Array.isArray(options) ? options.filter(entry=>isWeek(entry?.week)) : [];
@@ -192,13 +188,13 @@ function showArchive(next) {
   reportSelection = selections.get(week);
   byId('archive-info').hidden = !next;
   byId('archive-message').hidden = true;
-  byId('refresh').disabled = Boolean(edition);
+  byId('refresh').disabled = Boolean(edition || shareOnly);
   byId('local-note').textContent = next ? '立即更新會回到最新資料' : '立即更新僅適用於此瀏覽器';
   if (!next) return;
   byId('refresh-result').hidden = true;
   byId('archive-source').textContent='封存';
   byId('archive-source').setAttribute('aria-label','封存週報，沿用當時分類');
-  const diff = compareWeek(next,data);
+  const diff = shareOnly ? null : compareWeek(next,data);
   const list = byId('archive-list');
   list.replaceChildren();
   byId('archive-changes').open = false;
@@ -220,6 +216,8 @@ function leaveArchive() {
   clearShare();
   archiveRequest?.abort();
   archiveRequest = null;
+  recalculated = false;
+  syncExports();
   byId('archive-message').hidden = true;
   if (archive) showArchive(null);
 }
@@ -229,9 +227,10 @@ async function selectArchive(week) {
   const item = archiveOptions().find(entry=>entry.week===week);
   if (!item || refreshing) return;
   const request = archiveRequest = new AbortController();
+  syncExports();
   const message = byId('archive-message');
   message.hidden = false;
-  message.textContent = '正在核對封存週報…';
+  message.textContent = '正在核對封存週報，完成後即可匯出 PDF。';
   try {
     const response = await fetch('./data/archives/'+week+'.json',{
       signal:AbortSignal.any([request.signal,AbortSignal.timeout(15000)]),cache:'no-cache'
@@ -252,14 +251,19 @@ async function selectArchive(week) {
     render(true);
   } catch {
     if (request.signal.aborted) return;
-    message.textContent = '未能驗證封存週報，目前以最新資料統計所選期間。可重新選取週報再試。';
+    recalculated = true;
+    message.textContent = '無法讀取封存週報；目前依'+(data===cachedShared?'上次取得的資料':'最新資料')+'重算。可重新選取週次再試。';
   } finally {
-    if (archiveRequest === request) archiveRequest = null;
+    if (archiveRequest === request) {
+      archiveRequest = null;
+      syncExports();
+    }
   }
 }
 
 function setFilter(key, value, useArchive=true) {
   if (key === 'week' || key === 'days' || key === 'range') {
+    if (shareOnly) return;
     leaveArchive();
     state.detail = null;
     pinnedStart = null;
@@ -273,6 +277,15 @@ function setFilter(key, value, useArchive=true) {
   if (key !== 'sort') panePositions = {};
   state[key] = value;
   state.page = 0;
+  if (key === 'query' || key === 'sort') {
+    view = withDetails(view,state);
+    if (key==='query') {
+      updateTrendHits(bins,view);
+      updateTrendSearch();
+    }
+    renderRecords();
+    return;
+  }
   render();
   if(useArchive&&key==='week'&&archiveOptions().some(entry=>entry.week===state.week))selectArchive(state.week);
 }
@@ -414,10 +427,10 @@ function renderDetailScope() {
   byId('jump').toggleAttribute('data-clear',noResults && Boolean(query || state.detail));
   byId('jump').textContent = noResults && query ? '清除明細搜尋' :
     noResults && state.detail ? '移除日期限制' : '查看明細 ↓';
-  byId('unique-cves').textContent = (complete?'':'已核對 ') + uniqueCves(view.selected)+' 個 CVE';
+  byId('unique-cves').textContent = (complete?'':'已核對 ') + view.selectedCves+' 個 CVE';
   byId('clear-search').hidden = !byId('search').value;
   byId('watch-summary').hidden = !state.watched.size;
-  const count = (complete?'':'已核對 · ') + (query ? '搜尋命中 '+total+'／'+displayCount(view.detailBase,complete)+' 則' : total+' 則公告');
+  const count = (complete?'':'已收錄 · ') + (query ? '明細命中 '+matching.length+'／'+view.detailBase+' 則' : total+' 則公告');
   const status = byId('record-count');
   if(status.textContent!==count)status.textContent=count;
 }
@@ -506,9 +519,10 @@ function initNavigation() {
 }
 
 async function openDevices(batch=false) {
+  if (shareOnly) return;
   // Device checks use the latest active data, not the archived or pinned dashboard period.
   const snapshot = data;
-  const options = {source:data===local?'本機查核資料':'最新共用資料',outsidePeriod:Boolean(archive||edition)};
+  const options = {source:data===local?'本機查核資料':data===cachedShared?'上次取得的共用資料':'最新共用資料',outsidePeriod:Boolean(archive||edition)};
   if (batch) options.batch = true;
   try { (await import('./devices.js')).openDeviceChecker(snapshot,options); }
   catch { refreshMessage('error',batch?'設備異動暫時無法開啟。':'設備版本查核暫時無法開啟。'); }
@@ -532,6 +546,10 @@ function init() {
   });
   byId('latest-week').addEventListener('click',()=>{
     setFilter('week',state.week,false);
+    recalculated = true;
+    const message=byId('archive-message');
+    message.hidden=false;
+    message.textContent='目前'+reportBasis()+'。';
     byId('period-open').focus();
   });
   for (const p of products) {
@@ -573,14 +591,12 @@ function init() {
     setFilter('query','');
     byId('search').focus();
   });
-  byId('search').addEventListener('input', event => {
-    state.query = event.target.value;
-    state.page = 0;
-    view = summarize(activeData(), state, edition?.now ?? Date.now());
-    bins = trendBins(activeData(),view,state.days);
-    updateTrendSearch();
-    renderRecords();
-  });
+  const search=byId('search');
+  let composing=false;
+  const commitSearch=()=>{if (state.query!==search.value) setFilter('query',search.value);};
+  search.addEventListener('compositionstart',()=>{composing=true;});
+  search.addEventListener('compositionend',()=>{composing=false;commitSearch();});
+  search.addEventListener('input',event=>{if (!composing && !event.isComposing) commitSearch();});
   for (const [id, other, offset] of [['previous', 'next', -1], ['next', 'previous', 1]]) {
     const control = byId(id);
     control.addEventListener('click', () => {
@@ -605,26 +621,27 @@ function init() {
   });
   // Keep keyboard navigation in the same order as the visible controls.
   const filterToggle = byId('filter-toggle');
-  let mobileLayout;
+  const filterLayout=matchMedia('(max-width:900px)');
   const arrangeControls = () => {
-    const narrow = matchMedia('(max-width:900px)').matches;
-    if (narrow === mobileLayout) return;
-    mobileLayout = narrow;
+    const narrow = filterLayout.matches;
     const reset = byId('reset');
     const extra = byId('more-filters');
+    const focus = document.activeElement;
     extra.inert = narrow&&filterToggle.getAttribute('aria-expanded')!=='true';
     const input = byId('search');
     input.placeholder = narrow ? '搜尋產品、CVE…' : '搜尋標題、公告 ID、產品或 CVE';
-    if (narrow) extra.before(reset);
-    else extra.after(reset);
+    if (narrow) byId('detail-filters').append(filterToggle,extra);
+    else reset.before(filterToggle,extra);
+    if (extra.contains(focus)) (extra.inert?filterToggle:focus).focus({preventScroll:true});
+    if (!narrow && focus===filterToggle) byId('product').focus({preventScroll:true});
   };
   arrangeControls();
-  new ResizeObserver(arrangeControls).observe(filterToggle);
+  filterLayout.addEventListener('change',arrangeControls);
   filterToggle.addEventListener('click', () => {
     const expanded = filterToggle.getAttribute('aria-expanded') !== 'true';
     filterToggle.setAttribute('aria-expanded', String(expanded));
     byId('more-filters').inert = !expanded;
-    filterToggle.textContent = expanded ? '收合篩選' : '篩選與排序';
+    filterToggle.textContent = expanded ? '收合進階篩選' : '進階篩選';
   });
   byId('select-page').addEventListener('change', event => {
     for (const row of pageRows) {
@@ -693,6 +710,7 @@ function initPresets(){
     status.textContent=persist()?'已儲存目前條件。':'本次頁面已儲存，瀏覽器無法永久保存。';
   };
   byId('preset-apply').onclick=()=>{
+    if (shareOnly) return;
     const item=select.value!==''?presets[Number(select.value)]:null;
     if(!item){status.textContent='請選擇已儲存條件。';return;}
     const f=item.filters,rolling=f.rolling===true,r=f.range??null,{min,max,archives}=calendarContext();
@@ -708,6 +726,7 @@ function initPresets(){
 }
 
 function resetFilters() {
+  if (shareOnly) return;
   leaveArchive();
   pinnedStart = null;
   panePositions = {};
@@ -729,7 +748,8 @@ function renderActiveFilters() {
     button.addEventListener('click', () => {
       setFilter(key, '');
       const control = byId(key);
-      const target = control.getClientRects().length && !control.closest('[inert]') ? control : byId('filter-toggle');
+      const target = control.getClientRects().length && !control.closest('[inert]') ? control :
+        byId('filter-toggle').getClientRects().length ? byId('filter-toggle') : byId('pane-list');
       target.focus();
     });
     container.append(button);
@@ -812,7 +832,7 @@ function render(quiet = false) {
   byId('mix-description').textContent = '目前產品與變更條件，含所有級別。';
   byId('base-label').textContent = state.product || state.change ? '條件內全級別' : '期間全級別';
   updateNumber(byId('grade-scope'),displayCount(allCount,complete));
-  const message = snapshot.stale ? '目前顯示上次查核的資料，可按「立即更新」重試。' : '';
+  const message = snapshot.stale && snapshot!==cachedShared ? '目前顯示上次查核的資料，可按「立即更新」重試。' : '';
   byId('warning').textContent = message;
   byId('warning').hidden = !message;
   const classified = view.impact.reduce((sum,item) => sum + item.total,0);
@@ -1015,7 +1035,7 @@ function renderSelectionDialog() {
   const items = selectionRows();
   const visible = items.filter(row => row.visible).length;
   byId('selection-note').textContent = byId('report-selection').textContent + '。符合目前條件及搜尋共 ' + visible + ' 則。';
-  byId('export-visible').disabled = !visible;
+  syncExports();
   byId('selection-list').replaceChildren(...items.map(row => {
     const line = el('div','choice-line');
     const title = el('div',null,row.title);
@@ -1043,10 +1063,11 @@ function showSelection() {
 }
 
 function exportSelection(onlyVisible) {
+  if (archiveRequest || refreshing) return;
   const items = selectionRows().filter(item => !onlyVisible || item.visible);
   if (!items.length) return;
   byId('selection-dialog').close();
-  const source = (archive ? archiveLabel() : data===local ? '本機查核' : '共用查核')+' · '+stampFmt.format(Date.parse(activeData().checkedAt));
+  const source = reportBasis();
   withReports(reports => reports.openSelectedReport(items,source));
 }
 
@@ -1163,6 +1184,22 @@ function renderRecords({pageOnly = false} = {}) {
   renderReportSelection();
 }
 
+function reportBasis() {
+  if (archive) return '發布時封存';
+  if (edition) return '固定版本';
+  if (recalculated) return data.stale ? '依已取得的資料重算' : '依最新資料重算';
+  return '';
+}
+
+function syncExports() {
+  const busy = Boolean(archiveRequest || refreshing);
+  byId('report-tools').disabled = busy || !view;
+  byId('export-selected').disabled = busy;
+  byId('export-all').disabled = busy;
+  byId('export-visible').disabled = busy || !view?.matching.some(row=>reportSelection.has(row.id.toLowerCase()));
+  byId('apply-update').disabled = busy;
+}
+
 function dashboardReport({openDashboardReport}) {
   const { selected, complete, priorComplete } = view;
   const customerCount=value=>value==='—'?'未確認':value;
@@ -1173,7 +1210,7 @@ function dashboardReport({openDashboardReport}) {
   trend.setAttribute('role','img');
   trend.setAttribute('aria-label','公告發布與更新趨勢');
   openDashboardReport({
-    period:periodLabel(), coverageThrough:coverageLabel(activeData()), coverageLimited:!complete,
+    period:periodLabel(), dataBasis:reportBasis(), coverageThrough:coverageLabel(activeData()), coverageLimited:!complete,
     filters:[scopeName(),state.severity || '全部級別',state.change || '全部變更'],
     detailDate:state.detail ? detailLabel(state.detail) : '', detailCount:String(view.matching.length),
     allCount:String(view.allCount), uniqueCves:uniqueCves(view.matching), searchFiltered:Boolean(state.query.trim()), total:selected.length+' 則公告', rows:view.matching, trend,
@@ -1203,6 +1240,11 @@ async function checkWorkflowStatus() {
 }
 
 function renderSharedStatus() {
+  if (data===cachedShared && cachedShared || shareOnly) {
+    byId('schedule-state').hidden=true;
+    byId('schedule-warning').hidden=true;
+    return;
+  }
   const status = sharedUpdateState(shared,Date.now(),workflowRuns);
   const reconciliation=shared?.sourceChecks?.reconciliation;
   const sourceReview=Boolean(reconciliation?.missing?.length||reconciliation?.different?.length||shared?.sourceChecks?.secondary?.state==='difference');
@@ -1225,6 +1267,7 @@ function showFreshness() {
   byId('shared-at').textContent = shared ? stampFmt.format(Date.parse(shared.checkedAt)) : '暫時無法讀取';
   byId('local-status').hidden = !local;
   if (local) byId('local-at').textContent = stampFmt.format(Date.parse(local.checkedAt));
+  byId('shared-cache-status').hidden = !(cachedShared && data===cachedShared);
   renderSharedStatus();
   checkLatestVerification();
   if (updatePending(shared,Date.now())) checkWorkflowStatus();
@@ -1255,19 +1298,28 @@ function displayReport(report) {
   for (const key of latestSelection.keys()) if (!available.has(key)) latestSelection.delete(key);
   if (first) init();
   else normalizePeriod();
-  byId('period-open').disabled=refreshing;
+  syncSourceControls();
   showFreshness();
   byId('filters').inert = false;
   byId('dashboard').hidden = false;
   byId('skeleton').hidden = true;
-  byId('report-tools').disabled = false;
   render(true);
+  syncExports();
   byId('startup-recovery').hidden = true;
 }
 
-function readRefreshCache() {
+function syncSourceControls() {
+  byId('period-open').disabled = refreshing || shareOnly;
+  byId('refresh').disabled = Boolean(edition || shareOnly);
+  for (const id of ['device-open','device-delta-open','latest-week','reset','preset-apply']) byId(id).disabled=shareOnly;
+  for (const button of byId('liquid-ranges').querySelectorAll('button')) button.disabled=shareOnly;
+  byId('leave-share').textContent=shareOnly?'返回首頁':'返回最新資料';
+  byId('share-latest-missing').hidden=!shareOnly;
+}
+
+function readStoredSnapshot(key) {
   try {
-    const saved = readSnapshot(JSON.parse(localStorage.getItem(refreshCacheKey)));
+    const saved = readSnapshot(JSON.parse(localStorage.getItem(key)));
     // A fast client clock must not pin a stale cache above future shared data.
     if (Date.parse(saved.checkedAt) <= Date.now() + 5 * 60000) return saved;
   } catch {}
@@ -1280,9 +1332,40 @@ async function loadSnapshot() {
     const response=await fetch('./data/advisories.json',{cache:'no-cache',signal:request.signal});
     if (!response.ok) throw new Error('Report snapshot unavailable');
     const report=await response.json();
-    return {...readSnapshot(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
+    const valid = readSnapshot(report);
+    if (!valid.incomplete && Date.parse(valid.checkedAt)<=Date.now()+5*60000) {
+      const previous=readStoredSnapshot(sharedCacheKey);
+      if (!previous || newerSnapshot(valid,previous)) {
+        try { localStorage.setItem(sharedCacheKey,JSON.stringify(valid)); } catch {}
+      }
+    }
+    return {...valid,stale:Date.now()-Date.parse(valid.checkedAt)>8*dayMs};
   } finally { clearTimeout(timer); }
 }
+async function latestForStartup() {
+  local = readStoredSnapshot(refreshCacheKey);
+  try {
+    shared = await loadSnapshot();
+    lastCheck = Date.now();
+  } catch {
+    const saved = readStoredSnapshot(sharedCacheKey);
+    if (saved) shared = cachedShared = {...saved,stale:true};
+    if (local && !shared) local.stale = true;
+  }
+  if (shared && local) {
+    if (Date.parse(local.revisionCoveredThrough) <= Date.parse(shared.revisionCoveredThrough)) local = null;
+    else {
+      const official = new Map(shared.rows.map(row => [row.id.toLowerCase(),row]));
+      local.rows = local.rows.map(row => {
+        const published = official.get(row.id.toLowerCase());
+        return published?.productsVerifiedAt === row.modified ? published : row;
+      });
+      local.stale = Date.now() - Date.parse(local.checkedAt) > 8 * dayMs;
+    }
+  }
+  return local ?? shared;
+}
+
 function refreshMessage(state, message, canShowWeek = false) {
   const result=byId('refresh-result');
   byId('show-changes').hidden=true;
@@ -1325,14 +1408,39 @@ function notice(message, next = null) {
   byId('apply-update').textContent = next ? '套用更新' : '重新檢查';
 }
 
-// Only poll the small public listing. Never contact Cisco or swap a working view in the background.
+// Skip the full snapshot when Pages reports the same edition. Old builds or missing metadata
+// still use the original snapshot check. A manual retry always checks the actual snapshot.
+async function deployedEdition() {
+  try {
+    const response=await fetch('./version.json',{cache:'no-cache',signal:AbortSignal.timeout(3000)});
+    if (response.ok) return (await response.json()).edition;
+  } catch {}
+  return null;
+}
+
 async function checkShared(force = false) {
-  if (edition || document.hidden || refreshing || checking || (!force && Date.now()-lastCheck < 60000)) return;
+  if (edition || shareOnly || document.hidden || refreshing || checking || (!force && Date.now()-lastCheck < 60000)) return;
   checking = true;
   lastCheck = Date.now();
   try {
+    if (!force && shared!==cachedShared && /^[a-f0-9]{64}$/.test(shared?.edition ?? '') && await deployedEdition()===shared.edition) {
+      showFreshness();
+      if (!pendingUpdate) notice('');
+      return;
+    }
+    if (refreshing || edition || shareOnly) return;
     const next = await loadSnapshot();
     if (refreshing) return;
+    const sameCached = shared===cachedShared && next.edition && next.edition===shared?.edition && next.checkedAt===shared.checkedAt;
+    if (sameCached) {
+      const usingShared = data===shared;
+      cachedShared=undefined;
+      shared=next;
+      if (usingShared) displayReport(next);
+      else showFreshness();
+      if (!pendingUpdate) notice('');
+      return;
+    }
     if (!newerSnapshot(next,shared)) {
       showFreshness();
       if (!pendingUpdate) notice('');
@@ -1357,7 +1465,7 @@ async function checkShared(force = false) {
 }
 
 function applyUpdate() {
-  if (refreshing) return;
+  if (refreshing || archiveRequest) return;
   if (!pendingUpdate) {
     notice('');
     checkShared(true);
@@ -1371,7 +1479,6 @@ function applyUpdate() {
   const existing = archive;
   const previous = data;
   const prior = view;
-  archiveRequest?.abort();
   byId('archive-message').hidden = true;
   extendDetail(next);
   displayReport(next);
@@ -1392,9 +1499,12 @@ function extendDetail(report) {
 
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
-  if (refreshing || edition) return;
-  leaveArchive();
+  if (refreshing || edition || shareOnly) return;
+  const wasArchived = Boolean(archive || archiveRequest);
   refreshing=true;
+  leaveArchive();
+  recalculated = wasArchived;
+  if (wasArchived && data) render(true);
   byId('period-open').disabled = true;
   byId('apply-update').disabled = true;
   button.setAttribute('aria-disabled','true');
@@ -1402,7 +1512,9 @@ async function refreshNow() {
   byId('refresh-action').dataset.state='pending';
   refreshMessage('pending','正在向 Cisco 查詢公告。');
   try {
-    if (!data) shared = await loadSnapshot();
+    if (!data) {
+      shared = await loadSnapshot();
+    }
     const baseline = data ?? shared;
     const priorRows = new Map(baseline.rows.map(row=>[row.id.toLowerCase(),row]));
     const listing=await fetchCiscoListing(baseline,fetch,{
@@ -1441,8 +1553,8 @@ async function refreshNow() {
     refreshMessage('error',listingErrorMessage(error)+'。'+(data?'已保留上次成功資料，請稍後再試。':'請再按一次「立即更新」。'));
   } finally {
     refreshing=false;
-    byId('apply-update').disabled = false;
-    byId('period-open').disabled = !data;
+    syncExports();
+    byId('period-open').disabled = !data || shareOnly;
     button.removeAttribute('aria-disabled');
     label.textContent='立即更新';
     byId('refresh-action').dataset.state='idle';
@@ -1452,8 +1564,19 @@ async function start(){
   initAppearance();
   const button=byId('refresh');
   button.addEventListener('click',refreshNow);
-  byId('report-tools').addEventListener('click',()=>withReports(dashboardReport));
+  byId('report-tools').addEventListener('click',()=>{
+    const requested = view;
+    if (archiveRequest || refreshing || !requested) return;
+    void withReports(reports=>{
+      if (archiveRequest || refreshing || view!==requested) {
+        refreshMessage('pending','公告檢視已變更，請重新開啟 PDF 預覽。');
+        return;
+      }
+      dashboardReport(reports);
+    });
+  });
   byId('leave-share').addEventListener('click',()=>{
+    if (shareOnly) {location.assign(location.pathname+location.search);return;}
     leaveArchive();
     render(true);
     byId('period-open').focus();
@@ -1476,47 +1599,33 @@ async function start(){
     byId('period-open').focus();
     byId('show-current').hidden=true;
   });
-  local = readRefreshCache();
-  try {
-    shared = await loadSnapshot();
-    lastCheck = Date.now();
-    const newer = local && Date.parse(local.revisionCoveredThrough) > Date.parse(shared.revisionCoveredThrough);
-    if (newer) {
-      const official = new Map(shared.rows.map(row => [row.id.toLowerCase(),row]));
-      local.rows = local.rows.map(row => {
-        const published = official.get(row.id.toLowerCase());
-        if (published?.productsVerifiedAt === row.modified) return published;
-        return row;
-      });
-      local.stale = Date.now() - Date.parse(local.checkedAt) > 8 * dayMs;
-    }
-    if (!newer) local = null;
-    displayReport(local ?? shared);
-    if(!location.hash.startsWith('#view=')&&!state.rolling&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))void selectArchive(state.week);
-  } catch {
-    if (local) {
-      local.stale = true;
-      displayReport(local);
-    } else {
-      byId('skeleton').hidden = true;
+  const hash = location.hash;
+  const sharedLink = hash.startsWith('#view=');
+  let baseline;
+  const latest = latestForStartup().then(result=>{baseline=result;return result;});
+  const link = sharedLink ? await import('./share.mjs').then(module=>module.restoreLink(hash)).catch(()=>null) : null;
+  if (!link) await latest;
+  if (baseline || link) {
+    shareOnly = !baseline;
+    displayReport(baseline ?? (link.archive ?? link.edition).snapshot);
+    if (sharedLink) openShare(link);
+    if (!link && !state.rolling && state.days===7 && archiveOptions().some(entry=>entry.week===state.week))void selectArchive(state.week);
+    syncSourceControls();
+    // A verified share renders even when the full latest snapshot is slow or unavailable.
+    if (shareOnly) void latest.then(resolved=>{
+      if (resolved) {
+        data=resolved;
+        shareOnly=false;
+        if (archive) showArchive(archive);
+      }
+      syncSourceControls();
       showFreshness();
-      window.dispatchEvent(new Event('psirt-start-failed'));
-    }
-  } finally {
-    button.disabled = false;
-  }
-  if (data && location.hash.startsWith('#view=')) {
-    byId('filters').inert = true;
-    byId('dashboard').hidden = true;
-    byId('skeleton').hidden = false;
-    button.disabled = true;
-    byId('report-tools').disabled = true;
-    await openShare();
-    byId('dashboard').hidden = false;
-    byId('skeleton').hidden = true;
-    byId('filters').inert = false;
-    button.disabled = Boolean(edition);
-    byId('report-tools').disabled = false;
+    });
+  } else {
+    button.disabled=false;
+    byId('skeleton').hidden=true;
+    showFreshness();
+    window.dispatchEvent(new Event('psirt-start-failed'));
   }
   if(data){
     byId('startup-recovery').hidden=true;
@@ -1541,7 +1650,7 @@ async function start(){
   setInterval(()=>checkShared(),15*60000);
   document.addEventListener('visibilitychange', () => {
     checkShared();
-    if (document.hidden || !data || edition) return;
+    if (document.hidden || !data || edition || shareOnly) return;
     const now = Date.now();
     showFreshness();
     if (calendarWeekNow !== localKey(weekStart(now))) {

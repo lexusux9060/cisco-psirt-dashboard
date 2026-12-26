@@ -64,9 +64,11 @@
     <div class="shell">
       <div id="shared-view" class="refresh-result" hidden>
         <p id="shared-label" role="status"></p>
+        <p id="share-latest-missing" class="caption" hidden>仍可閱讀及匯出此分享版本。日期切換及設備查核需取得最新資料。</p>
         <button id="leave-share" type="button" class="button">返回最新資料</button>
       </div>
       <p id="schedule-warning" class="warning" hidden role="status"><span id="schedule-message">共用週報待更新。可先在此瀏覽器查核。</span></p>
+      <p id="shared-cache-status" class="caption" hidden role="status">暫未能取得最新共用資料。可使用上次取得的資料，請留意「資料涵蓋至」。</p>
       <div class="refresh-result" id="update-notice" hidden>
         <p id="update-text" role="status" aria-atomic="true"></p>
         <button class="button" type="button" id="apply-update">套用更新</button>
@@ -89,7 +91,7 @@
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
           <span>選擇日期</span>
         </button>
-        <button type="button" id="filter-toggle" class="button" aria-expanded="false" aria-controls="more-filters">篩選與排序</button>
+        <button type="button" id="filter-toggle" class="button link-button" aria-expanded="false" aria-controls="more-filters">進階篩選</button>
         <div id="more-filters">
           <label class="control"><span>產品平台</span><span class="select-wrap"><select id="product"><option value="">全部產品</option></select></span></label>
           <label class="control"><span>影響等級</span><span class="select-wrap"><select id="severity"><option value="">全部級別</option></select></span></label>
@@ -148,8 +150,8 @@
               <div class="records-heading">
                 <h2 id="records-title" tabindex="-1">公告明細</h2>
                 <div class="records-device-actions" role="group" aria-label="設備查核工具">
-                  <button type="button" class="button" id="device-open" aria-haspopup="dialog" aria-controls="device-dialog">設備查核</button>
-                  <button type="button" class="button" id="device-delta-open" aria-haspopup="dialog" aria-controls="device-dialog">我的設備異動</button>
+                  <button type="button" class="button link-button" id="device-open" aria-haspopup="dialog" aria-controls="device-dialog">查核單台</button>
+                  <button type="button" class="button link-button" id="device-delta-open" aria-haspopup="dialog" aria-controls="device-dialog">批次查核</button>
                 </div>
               </div>
               <div class="records-query" aria-label="搜尋與排序" role="group">
@@ -160,6 +162,7 @@
                 <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="priority">優先處理</option><option value="updated">依更新時間</option></select></span></label>
                 <p class="caption" id="record-count" role="status" aria-atomic="true"></p>
               </div>
+              <div id="detail-filters"></div>
               <button type="button" class="button" id="watch-summary" hidden>我的關注週報</button>
             </div>
             <div class="detail-limits" id="detail-limits" hidden>
@@ -261,7 +264,7 @@
   <dialog id="device-dialog" class="chooser device-dialog" aria-labelledby="device-title">
     <form method="dialog"><div class="dialog-top"><h2 id="device-title">設備版本查核</h2><button class="button">關閉</button></div></form>
     <div class="work-dialog-body">
-      <div class="segments device-tabs" role="group" aria-label="設備查核模式"><button type="button" id="device-single-tab" aria-pressed="true">查核單台</button><button type="button" id="device-batch-tab" aria-pressed="false">我的設備異動</button></div>
+      <div class="segments device-tabs" role="group" aria-label="設備查核模式"><button type="button" id="device-single-tab" aria-pressed="true">查核單台</button><button type="button" id="device-batch-tab" aria-pressed="false">批次查核</button></div>
       <p class="caption" id="device-coverage"></p>
       <div class="device-import-grid">
         <label class="control device-import-file">匯入設備 CSV<input id="device-import" type="file" accept=".csv,text/csv" aria-describedby="device-import-help"></label>

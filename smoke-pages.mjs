@@ -81,7 +81,7 @@ try{
   if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+'/v190-calendar-mobile.png'});
   await page.keyboard.press('Escape');
   await locate('#search').fill('no-matching-smoke-fixture');
-  assert.match(await locate('#record-count').innerText(),/搜尋命中/);
+  assert.match(await locate('#record-count').innerText(),/明細命中/);
   await locate('#clear-search').click();
   assert.equal(await locate('#search').inputValue(),'');
   if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+'/v190-list-mobile.png'});

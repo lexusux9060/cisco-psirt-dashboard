@@ -126,8 +126,15 @@ async function verifyHome(temp, chrome) {
       assert.equal(await page.locator('#startup-recovery').isVisible(),false);
       await page.route('**/data/advisories.json',route=>route.fulfill({status:503,body:'unavailable'}));
       await page.reload();
-      await page.locator('#startup-recovery:visible').waitFor();
+      await page.locator('#shared-cache-status:visible').waitFor();
+      assert.equal(await page.locator('#dashboard').isVisible(),true);
       assert.equal(await page.locator('#skeleton').isVisible(),false);
+      const cold=await browser.newPage();
+      await cold.route('**/data/advisories.json',route=>route.fulfill({status:503,body:'unavailable'}));
+      await cold.goto(url);
+      await cold.locator('#startup-recovery:visible').waitFor({timeout:5000});
+      assert.equal(await cold.locator('#skeleton').isVisible(),false);
+      await cold.close();
       const delayed=await browser.newPage();
       await delayed.clock.install();
       let reachedModule;
