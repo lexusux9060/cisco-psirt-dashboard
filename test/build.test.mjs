@@ -17,7 +17,7 @@ test('offline Pages build verifies the release without changing the input checko
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
   t.after(() => rm(temp, {recursive:true, force:true}));
   await mkdir(join(temp, 'data'));
-  const files = ['ui', 'VERSION', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
+  const files = ['ui', 'VERSION', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'report-data.mjs', 'share.mjs', 'archives.mjs', 'build-pages.mjs', 'summary.mjs', 'catalog.mjs',
     'evidence.mjs', 'risk.mjs','health.mjs','openvuln.mjs','devices.mjs', 'advisory-report.mjs', 'cisco-listing.mjs', 'data/advisories.json', 'data/archives'];
   await Promise.all(files.map(name => cp(new URL('../' + name, import.meta.url), join(temp, name), {recursive:true})));
   const { buildPages } = await import(pathToFileURL(join(temp, 'build-pages.mjs')));
@@ -41,10 +41,11 @@ test('offline Pages build verifies the release without changing the input checko
   assert.ok(/id="previous"[^>]*aria-controls="records-scroll"/.test(html) && /id="next"[^>]*aria-controls="records-scroll"/.test(html), 'Pagination must target the announcement region.');
   assert.ok(!html.includes('id="compact-view"')&&!html.includes('id="select-mode"'),'Selection and detail controls must be directly available');
   for (const days of [7,14,30,90]) assert.ok(html.includes(`data-range="${days}"`), 'Quick time ranges must be available in the generated site.');
-  for (const asset of ['dashboard.js', 'worklist.js', 'devices.js','devices.mjs','risk.mjs','health.mjs','evidence.mjs', 'reports.js', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'pdfmake.min.js', 'NotoSansTC-Regular.ttf', 'pdfmake-LICENSE.txt', 'NotoSansTC-LICENSE.txt', 'tools.js', 'workbook.mjs', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
+  for (const asset of ['dashboard.js', 'worklist.js', 'devices.js','devices.mjs','risk.mjs','health.mjs','evidence.mjs', 'reports.js', 'outlook-bridge.pyw', 'outlook-client.mjs', 'dashboard-pdf.mjs', 'email-draft.mjs', 'pdfmake.min.js', 'NotoSansTC-Regular.ttf', 'pdfmake-LICENSE.txt', 'NotoSansTC-LICENSE.txt', 'report-data.mjs', 'share.mjs', 'report-translation.mjs', 'zh-Hant.json',
     'zh-Hant-auto.json', 'advisory-report.mjs', 'styles.css', 'reports.css']) {
     assert.ok((await output(asset)).length > 0);
   }
+  for(const retired of ['tools.js','workbook.mjs'])await assert.rejects(output(retired),{code:'ENOENT'});
   assert.ok(JSON.parse(await output('data/editions.json')).length);
   assert.ok(Object.values(JSON.parse(await output('data/revisions.json'))).every(entries=>entries.length>0));
   assert.equal(JSON.parse(await output('data/update-health.json'))[0].retries.length,0);
