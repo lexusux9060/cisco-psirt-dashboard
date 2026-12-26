@@ -1,6 +1,6 @@
 import { PRODUCTS, SIR, normalizeProductText } from './catalog.mjs';
 import { advisoryActivityInRange } from './cisco-listing.mjs';
-import {riskInfo} from './risk.mjs';
+import {riskInfo, uniqueCves} from './risk.mjs';
 
 export const dayMs = 86400000;
 const taipeiOffset = 8 * 3600000;
@@ -142,6 +142,31 @@ export function selectionCounts(selected, pageRows, matches) {
   return {page, other:visible-page, outside:selected.size-visible};
 }
 
+// Detail-only changes reuse the period aggregates and chart buckets.
+export function withDetails(scope, {query:input, sort, detail}) {
+  const raw = (input ?? '').trim().toLowerCase();
+  const query = raw.startsWith('cisco-sa-') ? raw : normalizeProductText(raw).toLowerCase();
+  const {selected} = scope;
+  const ordered = scope.ordered && scope.detailSort === sort ? scope.ordered : sortedRecords(selected,sort);
+  const searched = query ? ordered.filter(row=>matchQuery(row,query)) : ordered;
+  const inDetail = row => row.activity >= detail.start && row.activity < detail.end;
+  return {...scope,detailSort:sort,ordered,
+    matching:detail ? searched.filter(inDetail) : searched,
+    detailBase:detail ? selected.filter(inDetail).length : selected.length,
+    // Keep hits outside a pinned detail bucket so other trend points still show matches.
+    searchMatches:query ? new Set(searched.map(row=>row.id)) : null};
+}
+
+export function updateTrendHits(bins, {searchMatches, selected}) {
+  for (const bin of bins) bin.hits=searchMatches ? 0 : bin.n;
+  if (!searchMatches?.size) return;
+  for (const row of selected) {
+    if (!searchMatches.has(row.id)) continue;
+    const bin=bins.find(item=>row.activity>=item.start && row.activity<item.end);
+    if (bin) bin.hits++;
+  }
+}
+
 export function summarize(data, state, now = Date.now()) {
   const custom = calendarPeriod(state.range);
   const anchor = isoStart(state.week);
@@ -169,25 +194,16 @@ export function summarize(data, state, now = Date.now()) {
   const allGrades = rows.filter(byProduct).filter(byChange);
   const selected = allGrades.filter(byImpact);
   const prior = inPeriod(data.rows, previous, priorUntil).filter(byProduct).filter(byChange);
-  const raw = state.query.trim().toLowerCase();
-  const query = raw.startsWith('cisco-sa-') ? raw : normalizeProductText(raw).toLowerCase();
-  const detail = state.detail;
-  // A pinned date narrows only the list. Other points still preview this search.
-  const searched = query ? selected.filter(row=>matchQuery(row,query)) : selected;
-  const searchMatches = query ? new Set(searched.map(row=>row.id)) : null;
-  const inDetail = row => row.activity >= detail.start && row.activity < detail.end;
-  const matching = sortedRecords(detail ? searched.filter(inDetail) : searched, state.sort);
-  const detailBase = detail ? selected.filter(inDetail).length : selected.length;
   const products = PRODUCTS.map(name => {
     const total = selected.filter(row => row.products.includes(name)).length;
     return { name, total, display: displayCount(total, complete) };
   }).sort((a, b) => b.total - a.total);
   const first = selected.filter(row => row.change === '首次發布').length;
   const impact = distribution(allGrades, prior, complete, priorComplete);
-  return {
-    from, until, current, complete, priorComplete, matching, detailBase, searchMatches, selected, products, first,
+  return withDetails({
+    from, until, current, complete, priorComplete, selected, products, first, selectedCves:uniqueCves(selected),
     revised: selected.length - first, allCount: allGrades.length, impact,
     unknown: selected.filter(row => !SIR.includes(row.impact)).length,
     reportImpact: state.severity ? distribution(selected, prior.filter(byImpact), complete, priorComplete) : impact
-  };
+  },state);
 }

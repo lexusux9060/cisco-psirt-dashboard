@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dayMs, isoStart, refreshChanges, selectionCounts, summarize, trendBins} from '../summary.mjs';
+import {dayMs, isoStart, refreshChanges, selectionCounts, summarize, trendBins, withDetails, updateTrendHits} from '../summary.mjs';
 
 const week = '2026-12-07';
 const start = isoStart(week);
@@ -17,6 +17,21 @@ const data = {
 };
 const filters = {days:7,week,query:'',sort:'risk'};
 const get = fields => summarize(data,{...filters,...fields},now);
+
+test('search reuses sorted period data and updates hits outside the pinned detail bucket',()=>{
+  const base=get({});
+  const bins=trendBins(data,base,7);
+  const detail=bins[3];
+  const searched=withDetails(base,{...filters,query:'cisco c',detail});
+  for (const key of ['impact','products','selected','ordered']) assert.equal(searched[key],base[key]);
+  assert.deepEqual(searched.matching,[]);
+  assert.equal(searched.detailBase,2);
+  updateTrendHits(bins,searched);
+  assert.deepEqual(bins.map(b=>b.hits),[0,0,0,0,1,0,0]);
+  assert.deepEqual(bins.map(b=>b.n),[0,0,0,2,2,0,0]);
+  updateTrendHits(bins,base);
+  assert.deepEqual(bins.map(b=>b.hits),bins.map(b=>b.n));
+});
 
 test('drill uses chart attribution without recounting a first release twice',()=>{
   const weekView = get({});

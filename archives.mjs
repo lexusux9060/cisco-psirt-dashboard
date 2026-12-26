@@ -35,12 +35,12 @@ export function readArchive(input, week) {
   return {...input, snapshot};
 }
 
-export async function verifyArchive(bytes, entry) {
+export async function verifyArchive(bytes, entry, {checkDate=true} = {}) {
   const digest = await crypto.subtle.digest('SHA-256',bytes);
   const hash = Array.from(new Uint8Array(digest), n=>n.toString(16).padStart(2,'0')).join('');
   if (hash !== entry.sha256) throw new Error('Archive checksum mismatch');
   const archive = readArchive(JSON.parse(new TextDecoder().decode(bytes)),entry.week);
-  if (archive.snapshot.checkedAt !== entry.checkedAt) throw new Error('Archive date mismatch');
+  if (checkDate && archive.snapshot.checkedAt !== entry.checkedAt) throw new Error('Archive date mismatch');
   return archive;
 }
 

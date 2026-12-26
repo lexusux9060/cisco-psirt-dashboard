@@ -88,6 +88,7 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
     {canvas:[{type:'line',x1:0,y1:0,x2:compact?539:519,y2:0,lineWidth:1.5,lineColor:blue}],margin:[0,4,0,5]},
     note('篩選 '+report.filters.join(' · ')),
     ...(report.coverageThrough?[note(report.coverageThrough)]:[]),
+    ...(report.dataBasis?[note('資料版本：'+report.dataBasis)]:[]),
     note('全級別 '+report.allCount+' 則　符合篩選 '+report.total+'　明細顯示 '+report.detailCount+' 則'),
     ...(report.coverageLimited?[note('僅統計已收錄公告，未確認不代表 0 則。')]:[]),
     heading('影響等級 · '+report.total),

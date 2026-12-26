@@ -8,7 +8,7 @@ const report = {
   period:'2026-12-14 至 2026-12-20 · 台灣時間',
   filters:['ASA','Critical','全部變更'], total:'1 則公告',detailCount:'1',
   impact:[{name:'Critical',display:'1'}],source:'本機查核',checkedAt:'2026/12/21 13:47',
-  coverageThrough:'資料涵蓋至 2026-12-20 23:59:59（台灣時間）',coverageLimited:true,warning:'共用週報待更新'
+  coverageThrough:'資料涵蓋至 2026-12-20 23:59:59（台灣時間）',dataBasis:'發布時封存',coverageLimited:true,warning:'共用週報待更新'
 };
 const mail=reportMail(report);
 function decodedPart(raw,type) {
@@ -26,6 +26,7 @@ test('EML draft preserves the original PDF bytes and UTF-8 summary',async()=>{
   assert.deepEqual(decodedPart(raw,'application/pdf'),Buffer.from(pdf));
   assert.equal(decodedPart(raw,'text/plain').toString('utf8'),mail.body);
   assert.ok(mail.body.includes(report.coverageThrough));
+  assert.match(mail.body,/資料版本：發布時封存/);
   assert.match(mail.body,/僅統計已收錄公告/);
   assert.doesNotMatch(mail.body,/本機查核|共用週報待更新/);
 });

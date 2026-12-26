@@ -71,7 +71,10 @@ export async function restoreLink(hash, entries) {
   const {params:p,now,filters} = parseLink(hash);
   let archive = null, edition = null;
   if (p.archive) {
-    archive = await archivedWeek(entries.filter(item=>item.sha256 === p.archive),p.week);
+    // The old URL pins both the exact bytes and the week, independent of the current index.
+    archive = entries === undefined
+      ? await verifyArchive(await bytesAt(p.week),{week:p.week,sha256:p.archive},{checkDate:false})
+      : await archivedWeek(entries.filter(item=>item.sha256 === p.archive),p.week);
   } else {
     edition = {snapshot:await publishedEdition(p.edition),now};
   }
