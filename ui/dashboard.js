@@ -616,14 +616,8 @@ function init() {
     extra.inert = narrow&&filterToggle.getAttribute('aria-expanded')!=='true';
     const input = byId('search');
     input.placeholder = narrow ? '搜尋產品、CVE…' : '搜尋標題、公告 ID、產品或 CVE';
-    const localNote = byId('local-note');
-    if (narrow) {
-      extra.before(reset);
-      byId('top-actions').append(localNote);
-    } else {
-      extra.after(reset);
-      byId('refresh-action').prepend(localNote);
-    }
+    if (narrow) extra.before(reset);
+    else extra.after(reset);
   };
   arrangeControls();
   new ResizeObserver(arrangeControls).observe(filterToggle);
@@ -1464,18 +1458,6 @@ async function refreshNow() {
 }
 async function start(){
   initAppearance();
-  const toolsButton = byId('site-tools');
-  toolsButton.addEventListener('click',()=>{
-    const open = toolsButton.getAttribute('aria-expanded') === 'true';
-    toolsButton.setAttribute('aria-expanded',String(!open));
-    toolsButton.textContent = open ? '更多' : '收合';
-  });
-  byId('top-actions').addEventListener('keydown',event=>{
-    if (event.key === 'Escape' && toolsButton.getAttribute('aria-expanded') === 'true') {
-      toolsButton.click();
-      toolsButton.focus();
-    }
-  });
   const button=byId('refresh');
   button.addEventListener('click',refreshNow);
   byId('report-tools').addEventListener('click',()=>withReports(dashboardReport));

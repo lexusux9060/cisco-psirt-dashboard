@@ -20,12 +20,32 @@ try{
   assert.match(await locate('#report-tools').innerText(),/匯出儀表板 PDF/);
   assert.equal(await locate('#report-hub, #worklist-open, #worklist-dialog').count(),0);
   assert.ok(await locate('#coverage-through').isVisible());
-  const healthInMenu=!(await locate('#health-open').isVisible());
-  if(healthInMenu) await locate('#site-tools').click();
+  assert.equal(await locate('#site-tools, #top-actions').count(),0);
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    for(const selector of ['#appearance','#health-open','#report-tools','#refresh']){
+      const box=await locate(selector).boundingBox();
+      assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y>=0&&box.y+box.height<270,`Header must show ${selector} at ${width}px`);
+    }
+    if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+`/v182-${width}.png`});
+  }
+  await page.setViewportSize({width:390,height:900});
+  await locate('#appearance').selectOption('dark');
+  assert.equal(await locate('meta[name="color-scheme"]').getAttribute('content'),'dark');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await locate('#report-tools:enabled').waitFor();
+  assert.equal(await locate('#appearance').inputValue(),'dark');
+  if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+'/v182-dark-390.png'});
+  await locate('#appearance').selectOption('system');
+  await locate('#appearance').focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'health-open');
   await locate('#health-open').click();
   await locate('#health-dialog:modal').waitFor();
   await locate('#health-dialog form button').click();
-  if(healthInMenu) await locate('#site-tools').click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'health-open');
+  await page.setViewportSize({width:1440,height:900});
   for(const days of [7,14,30,90]){
     await locate(`[data-range="${days}"]`).click();
     assert.equal(await locate('#week').inputValue(),'range:'+days);
@@ -91,5 +111,5 @@ try{
   assert.match(await locate('#device-coverage').innerText(),/最新共用資料/);
   assert.match(await locate('#device-coverage').innerText(),/不受目前週次及搜尋限制/);
   assert.deepEqual(errors,[]);
-  console.log(`${version}: quick ranges, original titles, pagination, update history, mobile CSV download/import, batch device check, both PDF paths and legacy share passed.`);
+  console.log(`${version}: direct header actions, responsive layout, theme persistence, update history, quick ranges, original titles, pagination, mobile CSV download/import, batch device check, both PDF paths and legacy share passed.`);
 }finally{await browser.close();}

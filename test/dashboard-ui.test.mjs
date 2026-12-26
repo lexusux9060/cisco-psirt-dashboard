@@ -9,6 +9,15 @@ import {shareLink} from '../share.mjs';
 
 const html=await readFile(new URL('../ui/index.html',import.meta.url),'utf8');
 
+test('header keeps theme and update history directly reachable while grouping Cisco sources in the footer',()=>{
+  const header=html.match(/<header class="top">[\s\S]*?<\/header>/)[0];
+  assert.doesNotMatch(header,/id="(?:site-tools|top-actions)"|>更多</);
+  assert.match(header,/<label class="appearance">[\s\S]*id="appearance"/);
+  assert.match(header,/class="freshness"[\s\S]*id="shared-at"[\s\S]*id="health-open"[^>]*aria-controls="health-dialog"/);
+  assert.doesNotMatch(header,/Cisco 公告中心/);
+  assert.match(html,/<footer>[\s\S]*publicationListing\.x[^>]*>Cisco 公告中心[\s\S]*<\/footer>/);
+});
+
 test('dashboard shell keeps only direct PDF and groups device actions with shared CSV import',()=>{
   assert.match(html,/<button[^>]+id="report-tools"[^>]*>匯出儀表板 PDF<\/button>/);
   assert.doesNotMatch(html,/id="(?:report-hub|export-dashboard|worklist-open|worklist-dialog)"/);

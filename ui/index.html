@@ -23,36 +23,36 @@
   <a class="skip" href="#title">跳到統計</a>
   <header class="top">
     <div class="top-inner">
-      <img class="identity" src="./ntt-data-logo.svg" alt="NTT DATA" width="147" height="30">
-      <h1 id="title" tabindex="-1">Cisco PSIRT <span class="title-extra">安全公告</span>週報</h1>
-      <button type="button" id="site-tools" class="button" aria-expanded="false" aria-controls="top-actions" aria-label="更多選項，外觀與公告來源">更多</button>
-      <div class="top-actions" id="top-actions">
-        <button type="button" id="health-open" class="button" aria-haspopup="dialog">更新紀錄</button>
-        <a class="top-link" href="https://sec.cloudapps.cisco.com/security/center/publicationListing.x" target="_blank" rel="noopener noreferrer">Cisco 公告中心<span class="sr">（新分頁）</span></a>
-        <label class="appearance">
-          <span>外觀</span>
-          <span class="select-wrap">
-            <select id="appearance">
-              <option value="system">跟隨系統</option>
-              <option value="light">淺色</option>
-              <option value="dark">深色</option>
-            </select>
-          </span>
-        </label>
+      <div class="top-brand">
+        <img class="identity" src="./ntt-data-logo.svg" alt="NTT DATA" width="147" height="30">
+        <h1 id="title" tabindex="-1">Cisco PSIRT <span class="title-extra">安全公告</span>週報</h1>
       </div>
+      <label class="appearance">
+        <span>外觀</span>
+        <span class="select-wrap">
+          <select id="appearance">
+            <option value="system">跟隨系統</option>
+            <option value="light">淺色</option>
+            <option value="dark">深色</option>
+          </select>
+        </span>
+      </label>
     </div>
     <div class="shell intro-inner">
       <div class="freshness" id="freshness">
-        <p><span class="wide-label">共用資料　</span><span class="compact-label">共用 </span><time id="shared-at">正在讀取</time><span class="schedule" id="schedule-state"><span id="shared-health" role="status">查核中</span></span></p>
-        <button type="button" id="resume-update" hidden>查看共用資料更新</button>
-        <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
-        <p id="verified-check" hidden></p>
+        <div class="freshness-detail" id="freshness-detail">
+          <p class="shared-line"><span>共用資料</span> <time id="shared-at">正在讀取</time><span class="schedule" id="schedule-state"><span id="shared-health" role="status">查核中</span></span></p>
+          <p id="local-status" hidden>本機查核　<time id="local-at"></time></p>
+          <p id="verified-check" hidden></p>
+          <button type="button" id="resume-update" hidden>查看共用資料更新</button>
+        </div>
+        <button type="button" id="health-open" class="button link-button" aria-haspopup="dialog" aria-controls="health-dialog">更新紀錄</button>
       </div>
       <div id="refresh-action" class="refresh-action">
         <span id="local-note" class="sr">立即更新僅適用於此瀏覽器</span>
         <div class="report-actions">
-          <button type="button" class="button report-launch" id="report-tools" disabled aria-haspopup="dialog" aria-controls="report-preview">匯出儀表板 PDF</button>
-          <button type="button" class="button primary" id="refresh" title="在目前瀏覽器向 Cisco 立即查核" aria-describedby="freshness local-note" disabled>
+          <button type="button" class="button primary" id="report-tools" disabled aria-haspopup="dialog" aria-controls="report-preview">匯出儀表板 PDF</button>
+          <button type="button" class="button" id="refresh" title="在目前瀏覽器向 Cisco 立即查核" aria-describedby="freshness-detail local-note" disabled>
               <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16.5 9a6.5 6.5 0 1 0-1.2 4.8M16.5 4.5V9H12"/></svg>
               <span id="refresh-label">立即更新</span>
             </button>
@@ -204,7 +204,14 @@
       </div>
       <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
       <p id="announce" class="sr" aria-live="polite"></p>
-      <footer><p>首次發布或 Last Updated 落在所選期間即計入，每則只計一次。已觀測的跨週修訂也計入。趨勢日期可切換。週一至週日，台灣時間。</p><div><a href="https://www.cisco.com/.well-known/csaf/changes.csv" target="_blank" rel="noopener noreferrer">CSAF 索引</a><a href="https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html" target="_blank" rel="noopener noreferrer">Cisco 評級政策</a></div></footer>
+      <footer>
+        <p>首次發布或 Last Updated 落在所選期間即計入，每則只計一次。已觀測的跨週修訂也計入。趨勢日期可切換。週一至週日，台灣時間。</p>
+        <div>
+          <a href="https://sec.cloudapps.cisco.com/security/center/publicationListing.x" target="_blank" rel="noopener noreferrer">Cisco 公告中心<span class="sr">（新分頁）</span></a>
+          <a href="https://www.cisco.com/.well-known/csaf/changes.csv" target="_blank" rel="noopener noreferrer">CSAF 索引</a>
+          <a href="https://sec.cloudapps.cisco.com/security/center/resources/security_vulnerability_policy.html" target="_blank" rel="noopener noreferrer">Cisco 評級政策</a>
+        </div>
+      </footer>
     </div>
   </main>
   <dialog id="health-dialog" class="chooser" aria-labelledby="health-title">
