@@ -46,9 +46,19 @@ try{
   await locate('#health-dialog form button').click();
   assert.equal(await page.evaluate(()=>document.activeElement.id),'health-open');
   await page.setViewportSize({width:1440,height:900});
+  const exactBefore=await locate('#period').textContent();
+  await locate('#period-open').click();
+  await locate('#period-dialog:modal').waitFor();
+  const firstDay=locate('#period-days button:not(:disabled)').first();
+  const customDay=await firstDay.getAttribute('data-day');
+  await firstDay.click();
+  if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+'/v190-calendar-1440.png'});
+  await locate('#period-apply').click();
+  assert.match(await locate('#period').textContent(),new RegExp('^'+customDay+' 至 '+customDay));
+  assert.notEqual(await locate('#period').textContent(),exactBefore);
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'period-open');
   for(const days of [7,14,30,90]){
     await locate(`[data-range="${days}"]`).click();
-    assert.equal(await locate('#week').inputValue(),'range:'+days);
     assert.equal(await locate('[data-range][aria-pressed=true]').getAttribute('data-range'),String(days));
   }
   const snapshot=await page.evaluate(async()=> (await fetch('./data/advisories.json')).json());
@@ -63,6 +73,16 @@ try{
   }
   await page.setViewportSize({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  await locate('#period-open').click();
+  await locate('#period-dialog:modal').waitFor();
+  assert.equal(await page.evaluate(()=>document.querySelector('#period-dialog').scrollWidth<=document.querySelector('#period-dialog').clientWidth),true);
+  if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+'/v190-calendar-mobile.png'});
+  await page.keyboard.press('Escape');
+  await locate('#search').fill('no-matching-smoke-fixture');
+  assert.match(await locate('#record-count').innerText(),/搜尋命中/);
+  await locate('#clear-search').click();
+  assert.equal(await locate('#search').inputValue(),'');
+  if(process.env.PSIRT_SCREENSHOTS) await page.screenshot({path:process.env.PSIRT_SCREENSHOTS+'/v190-list-mobile.png'});
   await locate('#device-delta-open').click();
   await locate('#device-dialog:modal').waitFor();
   assert.ok(await locate('#device-batch').isVisible());
@@ -111,5 +131,5 @@ try{
   assert.match(await locate('#device-coverage').innerText(),/最新共用資料/);
   assert.match(await locate('#device-coverage').innerText(),/不受目前週次及搜尋限制/);
   assert.deepEqual(errors,[]);
-  console.log(`${version}: direct header actions, responsive layout, theme persistence, update history, quick ranges, original titles, pagination, mobile CSV download/import, batch device check, both PDF paths and legacy share passed.`);
+  console.log(`${version}: direct header actions, responsive layout, theme persistence, update history, calendar, quick ranges, search, original titles, pagination, mobile CSV download/import, batch device check, both PDF paths and legacy share passed.`);
 }finally{await browser.close();}

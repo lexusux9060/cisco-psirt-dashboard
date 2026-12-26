@@ -14,6 +14,19 @@ export const localKey = (time) => dateKey(time + taipeiOffset);
 export const isoStart = (key) => Date.parse(key + 'T00:00:00+08:00');
 export const dailyTrend = days => days <= 14;
 
+export function calendarPeriod(range) {
+  if (!range || ![range.start,range.end].every(key=>typeof key==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(key))) return null;
+  const from=isoStart(range.start), end=isoStart(range.end);
+  if (!Number.isFinite(from)||!Number.isFinite(end)||end<from||localKey(from)!==range.start||localKey(end)!==range.end) return null;
+  const until=end+dayMs;
+  return {from,until,days:(until-from)/dayMs};
+}
+
+export function calendarWeek(range) {
+  const period=calendarPeriod(range);
+  return period?.days===7&&weekStart(period.from)===period.from ? range.start : null;
+}
+
 export function displayCount(count, complete) {
   if (!complete && count === 0) return '—';
   return String(count);
@@ -130,16 +143,17 @@ export function selectionCounts(selected, pageRows, matches) {
 }
 
 export function summarize(data, state, now = Date.now()) {
+  const custom = calendarPeriod(state.range);
   const anchor = isoStart(state.week);
   const rolling = state.rolling === true;
-  const current = rolling || anchor === weekStart(now);
+  const current = custom ? custom.until>now : rolling || anchor === weekStart(now);
   const endOfWeek = anchor + 7 * dayMs;
-  const until = rolling ? Math.min(now, Date.parse(data.coveredThrough), Date.parse(data.revisionCoveredThrough)) :
+  const until = custom ? Math.max(custom.from+1,Math.min(now,custom.until)) :
+    rolling ? Math.min(now, Date.parse(data.coveredThrough), Date.parse(data.revisionCoveredThrough)) :
     current ? Math.max(anchor + 1, Math.min(now, endOfWeek, Date.parse(data.coveredThrough))) : endOfWeek;
-  let from = until - state.days * dayMs;
-  if (current) from = !rolling && state.days === 7 ? anchor : dayStart(until - 1) - (state.days - 1) * dayMs;
+  const from = custom ? custom.from : current ? (!rolling && state.days === 7 ? anchor : dayStart(until - 1) - (state.days - 1) * dayMs) : until - state.days * dayMs;
   const duration = until - from;
-  const previous = rolling ? from - state.days * dayMs : current && state.days === 7 ? from - 7 * dayMs : from - duration;
+  const previous = custom ? from - custom.days * dayMs : rolling ? from - state.days * dayMs : current && state.days === 7 ? from - 7 * dayMs : from - duration;
   const priorUntil = previous + duration;
   const complete = covered(data, from, until);
   const priorComplete = covered(data, previous, priorUntil);
@@ -161,8 +175,9 @@ export function summarize(data, state, now = Date.now()) {
   // A pinned date narrows only the list. Other points still preview this search.
   const searched = query ? selected.filter(row=>matchQuery(row,query)) : selected;
   const searchMatches = query ? new Set(searched.map(row=>row.id)) : null;
-  const matching = sortedRecords(detail ? searched.filter(row =>
-    row.activity >= detail.start && row.activity < detail.end) : searched, state.sort);
+  const inDetail = row => row.activity >= detail.start && row.activity < detail.end;
+  const matching = sortedRecords(detail ? searched.filter(inDetail) : searched, state.sort);
+  const detailBase = detail ? selected.filter(inDetail).length : selected.length;
   const products = PRODUCTS.map(name => {
     const total = selected.filter(row => row.products.includes(name)).length;
     return { name, total, display: displayCount(total, complete) };
@@ -170,7 +185,7 @@ export function summarize(data, state, now = Date.now()) {
   const first = selected.filter(row => row.change === '首次發布').length;
   const impact = distribution(allGrades, prior, complete, priorComplete);
   return {
-    from, until, current, complete, priorComplete, matching, searchMatches, selected, products, first,
+    from, until, current, complete, priorComplete, matching, detailBase, searchMatches, selected, products, first,
     revised: selected.length - first, allCount: allGrades.length, impact,
     unknown: selected.filter(row => !SIR.includes(row.impact)).length,
     reportImpact: state.severity ? distribution(selected, prior.filter(byImpact), complete, priorComplete) : impact

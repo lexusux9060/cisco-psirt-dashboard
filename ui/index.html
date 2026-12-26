@@ -85,7 +85,10 @@
           <button type="button" data-range="30" aria-label="近 30 天" aria-pressed="false" aria-controls="dashboard">30 天</button>
           <button type="button" data-range="90" aria-label="近 90 天" aria-pressed="false" aria-controls="dashboard">90 天</button>
         </div>
-        <label class="control week"><span class="sr">期間或封存週報</span><span class="select-wrap"><select id="week" disabled></select></span></label>
+        <button type="button" id="period-open" class="button week period-open" disabled aria-haspopup="dialog" aria-controls="period-dialog">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
+          <span>選擇日期</span>
+        </button>
         <button type="button" id="filter-toggle" class="button" aria-expanded="false" aria-controls="more-filters">篩選與排序</button>
         <div id="more-filters">
           <label class="control"><span>產品平台</span><span class="select-wrap"><select id="product"><option value="">全部產品</option></select></span></label>
@@ -106,9 +109,6 @@
       <div id="dashboard" hidden>
         <section class="scope" aria-label="統計範圍">
           <div class="period-line"><h2 id="period"></h2>
-            <label class="archive-select select-wrap" hidden><select id="archive" aria-label="歷史週報">
-              <option value="">歷史週報</option>
-            </select></label>
           <div id="archive-info" hidden>
             <div class="archive-heading">
               <strong id="archive-source" title="依當時封存的資料與產品分類">封存</strong>
@@ -139,24 +139,29 @@
         <div class="workspace" id="workspace" data-pane="list">
           <section class="records" id="record-pane" aria-labelledby="records-title">
             <div class="records-tools" id="records-tools">
-              <h2 id="records-title" tabindex="-1">公告明細</h2>
-              <label class="control search"><span class="sr">搜尋公告標題、公告 ID、產品或 CVE</span><input type="search" id="search" placeholder="搜尋標題、公告 ID、產品或 CVE"></label>
-              <div class="records-device-actions" role="group" aria-label="設備查核工具">
-                <button type="button" class="button primary" id="device-open" aria-haspopup="dialog" aria-controls="device-dialog">設備查核</button>
-                <button type="button" class="button" id="device-delta-open" aria-haspopup="dialog" aria-controls="device-dialog">我的設備異動</button>
+              <div class="records-heading">
+                <h2 id="records-title" tabindex="-1">公告明細</h2>
+                <div class="records-device-actions" role="group" aria-label="設備查核工具">
+                  <button type="button" class="button" id="device-open" aria-haspopup="dialog" aria-controls="device-dialog">設備查核</button>
+                  <button type="button" class="button" id="device-delta-open" aria-haspopup="dialog" aria-controls="device-dialog">我的設備異動</button>
+                </div>
               </div>
+              <div class="records-query" aria-label="搜尋與排序" role="group">
+                <div class="search-field">
+                  <label class="control search"><span class="sr">搜尋公告標題、公告 ID、產品或 CVE</span><input type="search" id="search" placeholder="搜尋標題、公告 ID、產品或 CVE"></label>
+                  <button type="button" class="button link-button" id="clear-search" aria-label="清除明細搜尋" hidden>清除</button>
+                </div>
+                <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="priority">優先處理</option><option value="updated">依更新時間</option></select></span></label>
+                <p class="caption" id="record-count" role="status" aria-atomic="true"></p>
+              </div>
+              <button type="button" class="button" id="watch-summary" hidden>我的關注週報</button>
             </div>
             <div class="detail-limits" id="detail-limits" hidden>
               <button type="button" class="button" id="remove-date"></button>
               <button type="button" class="button link-button" id="back-trend">返回趨勢圖</button>
             </div>
-            <div class="list-actions" aria-label="明細檢視">
-              <label class="control sort"><span class="sr">公告排序方式</span><span class="select-wrap"><select id="sort"><option value="risk">依風險</option><option value="priority">優先處理</option><option value="updated">依更新時間</option></select></span></label>
-              <button type="button" class="button" id="watch-summary" hidden>我的關注週報</button>
-            </div>
             <div class="list-meta">
               <label class="select-page"><input type="checkbox" id="select-page">全選本頁</label>
-              <p id="record-count" role="status" hidden></p>
             </div>
             <div class="record-report-bar" id="selection-bar" hidden>
               <p id="report-selection" role="status"></p>
@@ -214,6 +219,30 @@
       </footer>
     </div>
   </main>
+  <dialog id="period-dialog" class="chooser period-dialog" aria-labelledby="period-title" aria-describedby="period-help">
+    <header class="period-dialog-head">
+      <h2 id="period-title">選擇日期區段</h2>
+      <form method="dialog"><button class="button link-button" type="submit">取消</button></form>
+    </header>
+    <p class="caption" id="period-help">選取起日與迄日，首尾皆包含（台灣時間）。標有圓點的一整週可讀取封存週報。</p>
+    <div class="period-shortcuts" role="group" aria-label="週報捷徑">
+      <button class="button" type="button" id="period-current">本週至今</button>
+      <button class="button" type="button" id="period-recent">最近完整週</button>
+    </div>
+    <div class="period-nav">
+      <button class="button" type="button" id="period-prev" aria-label="上個月"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg></button>
+      <h3 id="period-month" aria-live="polite"></h3>
+      <button class="button" type="button" id="period-next" aria-label="下個月"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <table class="period-calendar" aria-labelledby="period-month">
+      <thead><tr><th scope="col">一</th><th scope="col">二</th><th scope="col">三</th><th scope="col">四</th><th scope="col">五</th><th scope="col">六</th><th scope="col">日</th></tr></thead>
+      <tbody id="period-days"></tbody>
+    </table>
+    <div class="period-dialog-foot">
+      <p id="period-selection" class="caption" role="status" aria-atomic="true"></p>
+      <button class="button primary" type="button" id="period-apply">套用日期</button>
+    </div>
+  </dialog>
   <dialog id="health-dialog" class="chooser" aria-labelledby="health-title">
     <form method="dialog"><div class="dialog-top"><h2 id="health-title">共用資料更新紀錄</h2><button class="button">關閉</button></div></form>
     <div class="work-dialog-body">

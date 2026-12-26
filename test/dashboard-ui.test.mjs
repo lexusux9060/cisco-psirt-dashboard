@@ -113,11 +113,13 @@ test('one-click dashboard preview and device buttons use the exact snapshot and 
     await page.locator('#close-report').click();
     await page.locator('#search').focus();
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(()=>document.activeElement.id),'device-open');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'sort');
+    await page.locator('#device-open').focus();
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'device-delta-open');
     await verifyDevice(page,'#device-delta-open',{checkedAt:shared.checkedAt,options:{source:'最新共用資料',outsidePeriod:true,batch:true}});
-    await page.locator('#week').selectOption('2026-12-21');
+    await page.locator('#period-open').click();
+    await page.locator('#period-current').click();
     await cutoff(page,'2026-12-24 10:20:17');
     await page.locator('#verified-check').waitFor();
     assert.match(await page.locator('#verified-check').textContent(),/^最近確認 .+（無變更）$/);
@@ -139,5 +141,70 @@ test('one-click dashboard preview and device buttons use the exact snapshot and 
     await cutoff(cached,'2026-12-24 11:54:04');
     await verifyDevice(cached,'#device-open',{checkedAt:local.checkedAt,options:{source:'本機查核資料',outsidePeriod:false}});
     assert.deepEqual(cachedErrors,[]);
+  }finally{await browser.close();}
+});
+
+test('calendar spans months, reopens exact archives, and search and filter chips keep their scope and focus', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME,headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',timezoneId:'America/Los_Angeles'});
+    page.setDefaultTimeout(6000);
+    const errors=await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info').waitFor();
+    const previous=await page.locator('#period').textContent();
+    const picker=page.locator('#period-dialog');
+    const day=key=>picker.locator(`[data-day="${key}"]`);
+    const click=id=>page.locator(id).click();
+    await click('#period-open');
+    await day('2026-12-18').click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#period').textContent(),previous);
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'period-open');
+
+    await click('#period-open');
+    await click('#period-prev');
+    await day('2026-11-30').click();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.day),'2026-12-01');
+    await day('2026-12-18').click();
+    await click('#period-apply');
+    assert.match(await page.locator('#period').textContent(),/^2026-11-30 至 2026-12-18/);
+    assert.equal(await page.locator('#archive-info').isVisible(),false);
+    await click('#report-tools');
+    await page.locator('#report-preview:modal').waitFor();
+    assert.match(await page.locator('#report-content').textContent(),/2026-11-30 至 2026-12-18/);
+    await click('#close-report');
+    const row=page.locator('#records article').first();
+    assert.equal(await row.locator('.record-meta + h3').textContent(),'Synthetic Cisco advisory');
+    assert.equal(await row.locator('h3 + .record-products a.source-link').count(),1);
+    await page.locator('#records article input').first().check();
+    await page.locator('#search').fill('not matched');
+    assert.equal(await page.locator('#record-count').textContent(),'搜尋命中 0／1 則');
+    assert.equal(await page.locator('#total').textContent(),'1');
+    await click('#clear-search');
+    assert.ok(await page.locator('#records article input').first().isChecked());
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'search');
+
+    await page.locator('#product').selectOption('ASA');
+    const chip=page.getByRole('button',{name:'移除篩選 ASA'});
+    await chip.click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'product');
+    await page.setViewportSize({width:390,height:844});
+    await click('#filter-toggle');
+    await page.locator('#product').selectOption('ASA');
+    await click('#filter-toggle');
+    await chip.click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'filter-toggle');
+
+    await click('#period-open');
+    assert.ok(await day('2026-12-25').isDisabled());
+    await day('2026-12-14').click();
+    await day('2026-12-20').click();
+    assert.match(await page.locator('#period-selection').textContent(),/封存週報/);
+    await click('#period-apply');
+    await page.locator('#archive-info').waitFor();
+    await cutoff(page,'2026-12-20 23:59:59');
+    assert.deepEqual(errors,[]);
   }finally{await browser.close();}
 });
