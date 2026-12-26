@@ -110,7 +110,7 @@ function swatch(severity) {
 }
 function countTo(node, end, initial = false) {
   if (!initial) {
-    updateNumber(node, end ?? '—');
+    updateNumber(node, end ?? '未確認');
     const pending = timers.get(node);
     if (pending) cancelAnimationFrame(pending);
     timers.delete(node);
@@ -120,7 +120,7 @@ function countTo(node, end, initial = false) {
   if (frame) cancelAnimationFrame(frame);
   const start = 0;
   if (end === null || reducedMotion.matches || start === end) {
-    node.textContent = end ?? '—';
+    node.textContent = end ?? '未確認';
     return;
   }
   let begin;
@@ -139,7 +139,6 @@ function connectChoice(node, action) {
   node.addEventListener('click',action);
 }
 const activeData = () => archive?.snapshot ?? edition?.snapshot ?? data;
-const sourceName = () => archive ? archiveLabel() : edition ? '分享版本' : data===local ? '本機查核' : '共用查核';
 
 function clearShare() {
   if (byId('shared-view').hidden) return;
@@ -804,7 +803,6 @@ function render(quiet = false) {
   const overview = (complete ? '符合 ' : '已核對 ') + total + ' 則';
   const summary = '首次發布 ' + displayCount(view.first,complete) + '　修訂 ' + displayCount(view.revised,complete);
   byId('change-counts').textContent = summary;
-  byId('comparison-note').hidden = complete && view.priorComplete;
   updateNumber(byId('total'),total);
   const label = periodLabel();
   byId('period').replaceChildren(document.createTextNode(label.split(' · ')[0]),
@@ -814,8 +812,7 @@ function render(quiet = false) {
   byId('mix-description').textContent = '目前產品與變更條件，含所有級別。';
   byId('base-label').textContent = state.product || state.change ? '條件內全級別' : '期間全級別';
   updateNumber(byId('grade-scope'),displayCount(allCount,complete));
-  const message = !complete ? '所選期間尚未完整核對。未能確認的數量以「—」表示。'
-    : activeData().stale ? '目前顯示上次查核的資料，可按「立即更新」重試。' : '';
+  const message = snapshot.stale ? '目前顯示上次查核的資料，可按「立即更新」重試。' : '';
   byId('warning').textContent = message;
   byId('warning').hidden = !message;
   const classified = view.impact.reduce((sum,item) => sum + item.total,0);
@@ -828,6 +825,7 @@ function render(quiet = false) {
     const short = delta === '與前期持平' ? '持平' : delta === '前期資料待核對' ? '待核對' : delta.replace('較前期 ', '');
     m.delta.hidden = !complete || !view.priorComplete || delta==='與前期持平';
     m.delta.replaceChildren(el('span','long-name',delta),el('span','short-name',short));
+    m.kpi.classList.toggle('unconfirmed',displayed===null);
     countTo(m.kpi,displayed,!hasRendered);
     const share=classified?n/classified*100:0;
     r.arc.style.strokeDashoffset=String(-rotation);
@@ -1166,7 +1164,8 @@ function renderRecords({pageOnly = false} = {}) {
 }
 
 function dashboardReport({openDashboardReport}) {
-  const { selected, complete, unknown } = view;
+  const { selected, complete, priorComplete } = view;
+  const customerCount=value=>value==='—'?'未確認':value;
   plotTrend(true);
   const trend = byId('plot').querySelector('svg').cloneNode(true);
   trend.querySelectorAll('defs,.hit,.search-dot,g[aria-hidden],g[clip-path] > path[fill]').forEach(node => node.remove());
@@ -1174,15 +1173,12 @@ function dashboardReport({openDashboardReport}) {
   trend.setAttribute('role','img');
   trend.setAttribute('aria-label','公告發布與更新趨勢');
   openDashboardReport({
-    period:periodLabel(), coverageThrough:coverageLabel(activeData()), checkedAt:stampFmt.format(Date.parse(activeData().checkedAt)),
-    warning:[byId('warning').textContent, unknown ? unknown + ' 則評級待核對' : '',
-      !archive && !edition && updatePending(shared,Date.now()) ? '共用週報待更新' : ''].filter(Boolean).join(' · '),
+    period:periodLabel(), coverageThrough:coverageLabel(activeData()), coverageLimited:!complete,
     filters:[scopeName(),state.severity || '全部級別',state.change || '全部變更'],
-    detailDate:state.detail ? detailLabel(state.detail) : '', detailCount:displayCount(view.matching.length,complete),
-    allCount:displayCount(view.allCount,complete), uniqueCves:uniqueCves(view.matching), query:state.query.trim(), total:displayCount(selected.length,complete)+' 則公告', rows:view.matching, trend,
+    detailDate:state.detail ? detailLabel(state.detail) : '', detailCount:String(view.matching.length),
+    allCount:String(view.allCount), uniqueCves:uniqueCves(view.matching), searchFiltered:Boolean(state.query.trim()), total:selected.length+' 則公告', rows:view.matching, trend,
     trendUnit:byId('trend-unit').textContent, products:view.products,
-    impact:view.reportImpact.map(entry => ({...entry,color:ink(entry.name)})),
-    source:sourceName()
+    impact:view.reportImpact.map(entry => ({...entry,display:customerCount(entry.display),delta:complete&&priorComplete?entry.delta:'',color:ink(entry.name)}))
   });
 }
 
@@ -1266,6 +1262,7 @@ function displayReport(report) {
   byId('skeleton').hidden = true;
   byId('report-tools').disabled = false;
   render(true);
+  byId('startup-recovery').hidden = true;
 }
 
 function readRefreshCache() {
@@ -1277,10 +1274,14 @@ function readRefreshCache() {
   return null;
 }
 async function loadSnapshot() {
-  const response=await fetch('./data/advisories.json',{cache:'no-cache',signal:AbortSignal.timeout(15000)});
-  if (!response.ok) throw new Error('Report snapshot unavailable');
-  const report=await response.json();
-  return {...readSnapshot(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
+  const request=new AbortController();
+  const timer=setTimeout(()=>request.abort(),15000);
+  try {
+    const response=await fetch('./data/advisories.json',{cache:'no-cache',signal:request.signal});
+    if (!response.ok) throw new Error('Report snapshot unavailable');
+    const report=await response.json();
+    return {...readSnapshot(report),stale:Date.now()-Date.parse(report.checkedAt)>8*dayMs};
+  } finally { clearTimeout(timer); }
 }
 function refreshMessage(state, message, canShowWeek = false) {
   const result=byId('refresh-result');
@@ -1491,7 +1492,7 @@ async function start(){
     }
     if (!newer) local = null;
     displayReport(local ?? shared);
-    if(!location.hash.startsWith('#view=')&&!state.rolling&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))await selectArchive(state.week);
+    if(!location.hash.startsWith('#view=')&&!state.rolling&&state.days===7&&archiveOptions().some(entry=>entry.week===state.week))void selectArchive(state.week);
   } catch {
     if (local) {
       local.stale = true;
@@ -1499,13 +1500,13 @@ async function start(){
     } else {
       byId('skeleton').hidden = true;
       showFreshness();
-      refreshMessage('error','暫時無法讀取公告。請選擇「立即更新」重試。');
+      window.dispatchEvent(new Event('psirt-start-failed'));
     }
   } finally {
     button.disabled = false;
   }
   if (data && location.hash.startsWith('#view=')) {
-    byId('main').inert = true;
+    byId('filters').inert = true;
     byId('dashboard').hidden = true;
     byId('skeleton').hidden = false;
     button.disabled = true;
@@ -1513,9 +1514,13 @@ async function start(){
     await openShare();
     byId('dashboard').hidden = false;
     byId('skeleton').hidden = true;
-    byId('main').inert = false;
+    byId('filters').inert = false;
     button.disabled = Boolean(edition);
     byId('report-tools').disabled = false;
+  }
+  if(data){
+    byId('startup-recovery').hidden=true;
+    window.dispatchEvent(new Event('psirt-start-ready'));
   }
   window.addEventListener('hashchange',()=>{
     if (location.hash.startsWith('#view=')) location.reload();
@@ -1547,4 +1552,7 @@ async function start(){
     }
   });
 }
-start();
+start().catch(error=>{
+  console.error('Dashboard startup failed:',error);
+  window.dispatchEvent(new Event('psirt-start-failed'));
+});

@@ -1,4 +1,4 @@
-Cisco PSIRT 安全公告追蹤 v1.9.0 使用手冊
+Cisco PSIRT 安全公告追蹤使用手冊
 網站：https://lexusux9060.github.io/cisco-psirt-dashboard/
 
 一、檢視公告
@@ -10,6 +10,7 @@ Cisco PSIRT 安全公告追蹤 v1.9.0 使用手冊
 
 二、通報與 PDF
 1. 按頁首「匯出儀表板 PDF」直接開啟預覽，再按「另存為 PDF」。若要通報特定公告，從公告明細勾選後使用「匯出已選 PDF」。
+   儀表板 PDF 保留統計期間、資料截止和篩選範圍；不印出搜尋原字串或網站更新狀態。資料不足時，「未確認」不代表 0 則。
 2. 在已安裝站內連接程式的 Windows／Outlook Classic，可從儀表板預覽選「以郵件分享」。只開啟未寄送草稿，由你確認收件者與內容後寄出。
 3. 舊的固定版本分享連結仍可開啟。網站不提供報表選單、公告 Excel／CSV、週報比較或個人處理清單。
 
@@ -18,3 +19,7 @@ Cisco PSIRT 安全公告追蹤 v1.9.0 使用手冊
 2. 在「我的設備異動」內按「下載 CSV 範例」。`platform`（軟體平台）及 `version`（軟體版本）必填，`model`（設備型號）選填。以 UTF-8 CSV 儲存，保留英文欄名和原始版本字串；Excel 建議以文字欄位編輯版本。
 3. 按「匯入 CSV」，確認顯示匯入結果後按「查核我的設備」。有錯誤時依欄名、行號／原因修改後再匯入；查核遇到來源不可用可重試。
 4. 設備清單、歷史結果與修補進度留在此瀏覽器。查無候選或待核對都不等同不受影響；採取修補前請核對 Cisco 公告或 Software Checker。
+
+四、頁面無法開啟
+1. 按「重新開啟儀表板」。若仍無法載入，確認瀏覽器允許 JavaScript，再用最新版 Chrome、Edge 或 Safari 的無痕／私密視窗重試。
+2. 如需立即查詢公告，可先使用 Cisco 公告中心：https://sec.cloudapps.cisco.com/security/center/publicationListing.x

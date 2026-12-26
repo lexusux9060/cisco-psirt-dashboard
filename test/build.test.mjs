@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readSnapshot } from '../cisco-listing.mjs';
 import { parseInventory } from '../devices.mjs';
+import { chromium } from 'playwright-core';
 
 test('offline Pages build verifies the release without changing the input checkout', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
@@ -97,11 +98,12 @@ async function verifyHome(temp, chrome) {
     }
   });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const url='http://127.0.0.1:' + server.address().port + '/';
   try {
     const {stdout} = await promisify(execFile)(chrome, [
       '--headless', '--disable-background-networking', '--no-first-run', '--dump-dom',
       '--user-data-dir=' + join(temp, 'profile'), '--virtual-time-budget=5000',
-      'http://127.0.0.1:' + server.address().port + '/'
+      url
     ], {timeout:30000, windowsHide:true});
     assert.ok(stdout.includes('<div id="dashboard">'), 'Dashboard did not finish loading');
     assert.equal(stdout.match(/class="metric"/g)?.length, 5);
@@ -109,6 +111,40 @@ async function verifyHome(temp, chrome) {
     assert.ok(stdout.includes('class="search-dot"'), 'Trend preview was not initialized');
     assert.ok(stdout.includes('value="Secure Email"'), 'Expanded product catalog was not loaded');
     assert.ok(stdout.includes('class="advisory"') || stdout.includes('class="empty"'), 'List did not render');
+    const browser=await chromium.launch({headless:true,executablePath:chrome});
+    try {
+      const page=await browser.newPage();
+      page.setDefaultTimeout(5000);
+      await page.route('**/period-picker.js',route=>route.fulfill({status:404,body:'missing'}));
+      await page.goto(url);
+      await page.locator('#startup-recovery:visible').waitFor();
+      assert.equal(await page.locator('#skeleton').isVisible(),false);
+      await page.unroute('**/period-picker.js');
+      await page.locator('#startup-recovery a[href="./"]').first().click();
+      await page.locator('#dashboard:visible').waitFor();
+      assert.equal(await page.locator('#startup-recovery').isVisible(),false);
+      await page.route('**/data/advisories.json',route=>route.fulfill({status:503,body:'unavailable'}));
+      await page.reload();
+      await page.locator('#startup-recovery:visible').waitFor();
+      assert.equal(await page.locator('#skeleton').isVisible(),false);
+      const delayed=await browser.newPage();
+      await delayed.clock.install();
+      let reachedModule;
+      const moduleRequested=new Promise(resolve=>{reachedModule=resolve;});
+      await delayed.route('**/period-picker.js',async route=>{
+        reachedModule();
+        await delayed.waitForEvent('close');
+      });
+      await delayed.goto(url,{waitUntil:'commit'});
+      await moduleRequested;
+      await delayed.clock.fastForward(21000);
+      assert.ok(await delayed.locator('#startup-recovery').isVisible());
+      assert.equal(await delayed.locator('#startup-loading').isVisible(),false);
+      await delayed.close();
+      const noJS=await browser.newPage({javaScriptEnabled:false});
+      await noJS.goto(url);
+      assert.ok(await noJS.locator('noscript').getByText(/JavaScript/).isVisible());
+    } finally { await browser.close(); }
   } finally {
     server.close();
   }

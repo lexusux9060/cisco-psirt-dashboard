@@ -38,8 +38,8 @@ export function reportMail(report) {
     '篩選條件：'+report.filters.join(' · '),
     '符合篩選：'+report.total+'，明細 '+report.detailCount+' 則',
     'Impact：'+report.impact.map(entry=>entry.name+' '+entry.display).join(' / '),
-    '資料查核：'+report.source+' '+(report.checkedAt||'未提供'),
-    ...(report.warning?[report.warning]:[]),
+    ...(report.coverageThrough?[report.coverageThrough]:[]),
+    ...(report.coverageLimited?['僅統計已收錄公告，未確認不代表 0 則。']:[]),
     '', 'Cisco PSIRT Dashboard：https://lexusux9060.github.io/cisco-psirt-dashboard/',
     '', '謝謝。'
   ].join('\r\n');

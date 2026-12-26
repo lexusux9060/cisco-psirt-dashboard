@@ -121,6 +121,17 @@ test('one-click dashboard preview and device buttons use the exact snapshot and 
     await page.locator('#period-open').click();
     await page.locator('#period-current').click();
     await cutoff(page,'2026-12-24 10:20:17');
+    assert.equal(await page.locator('#warning').isVisible(),false);
+    assert.equal(await page.locator('#comparison-note').count(),0);
+    assert.ok(await page.locator('#metrics .unconfirmed').count());
+    await page.locator('#search').fill('PRIVATE-SEARCH-PLACEHOLDER');
+    await page.locator('#report-tools').click();
+    const customer=page.locator('#report-content');
+    await customer.getByText('明細已套用關鍵字篩選',{exact:false}).waitFor();
+    assert.match(await customer.innerText(),/僅統計已收錄公告/);
+    assert.doesNotMatch(await customer.innerText(),/PRIVATE-SEARCH-PLACEHOLDER|所選期間尚未完整核對|共用週報待更新|前期資料待核對/);
+    await page.locator('#close-report').click();
+    await page.locator('#clear-search').click();
     await page.locator('#verified-check').waitFor();
     assert.match(await page.locator('#verified-check').textContent(),/^最近確認 .+（無變更）$/);
     assert.equal(await page.locator('#coverage-through').textContent(),'資料涵蓋至 2026-12-24 10:20:17（台灣時間）');

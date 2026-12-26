@@ -26,11 +26,15 @@ test('PDF definition keeps the same filter scope, product count, date and clicka
   const empty=dashboardPdfDefinition({...report,rows:[],detailCount:'0'},logo,trend);
   assert.ok(!JSON.stringify(empty).includes('CVE-2026-131524'));
 });
-test('native dashboard PDF prints data coverage separately from the snapshot check time',()=>{
+test('native customer PDF keeps coverage and scope without internal messages or raw keywords',()=>{
   const coverageThrough='資料涵蓋至 2026-12-20 23:59:59（台灣時間）';
-  const {content}=dashboardPdfDefinition({...report,coverageThrough},logo,trend);
+  const products=[...report.products,{name:'Unconfirmed platform',display:'未確認',total:0}];
+  const {content}=dashboardPdfDefinition({...report,products,coverageThrough,coverageLimited:true,searchFiltered:true,query:'PRIVATE-SEARCH-PLACEHOLDER',warning:'共用週報待更新'},logo,trend);
   assert.ok(content.some(item=>item.text===coverageThrough));
-  assert.ok(content.some(item=>item.text?.includes(report.source+' '+report.checkedAt)));
+  const json=JSON.stringify(content);
+  assert.match(json,/僅統計已收錄公告/);
+  assert.match(json,/明細已套用關鍵字篩選/);
+  assert.doesNotMatch(json,/共用查核|共用週報待更新|PRIVATE-SEARCH-PLACEHOLDER|Unconfirmed platform/);
 });
 test('real PDF engine embeds the Traditional Chinese font and writes multiple pages without truncating links',async()=>{
   const font=fileURLToPath(new URL('../node_modules/@expo-google-fonts/noto-sans-tc/400Regular/NotoSansTC_400Regular.ttf',import.meta.url));
