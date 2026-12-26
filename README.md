@@ -1,6 +1,6 @@
 # Cisco PSIRT 安全公告追蹤
 
-[開啟儀表板](https://lexusux9060.github.io/cisco-psirt-dashboard/)
+[開啟儀表板](https://lexusux9060.github.io/cisco-psirt-dashboard/) · [協作規則](AGENTS.md) · [開發交接與驗證](docs/HANDOFF.md)
 
 以台灣時間統計首次發布、最後更新及本站已觀測修訂時間在期間內的 Cisco 公告，每個期間內公告 ID 只計一次。兩者皆符合時，變更歸為首次發布，趨勢可切換首次／修訂日或最後活動日。產品可重複計入，IOS XE、IOSXE 統一歸為 IOS-XE。全級別卡片與分布用於切換風險，報告依所選條件統計，關鍵字僅篩明細。
 
