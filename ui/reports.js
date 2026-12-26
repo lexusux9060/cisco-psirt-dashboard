@@ -242,6 +242,7 @@ export function openDashboardReport(report) {
   if (report.rows.length <= 5) reportContent.classList.add('compact-overview');
   const settings = '篩選 ' + report.filters.join(' · ') + '　' + report.source + ' ' + (report.checkedAt || '未提供');
   reportContent.append(node('p',settings,'report-muted'));
+  if (report.coverageThrough) reportContent.append(node('p',report.coverageThrough,'report-muted'));
   reportContent.append(node('p','全級別 ' + report.allCount + ' 則　符合篩選 ' + report.total +
     '　明細顯示 ' + report.detailCount + ' 則','report-muted'));
   if (report.warning) reportContent.append(node('p',report.warning,'report-notice'));

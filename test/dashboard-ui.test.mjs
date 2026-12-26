@@ -1,0 +1,134 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {chromium} from 'playwright-core';
+import {makeArchive} from '../archives.mjs';
+import {CHECK_HISTORY_URL} from '../health.mjs';
+import {shareLink} from '../share.mjs';
+
+const html=await readFile(new URL('../ui/index.html',import.meta.url),'utf8');
+
+test('dashboard shell keeps only direct PDF and groups device actions with shared CSV import',()=>{
+  assert.match(html,/<button[^>]+id="report-tools"[^>]*>匯出儀表板 PDF<\/button>/);
+  assert.doesNotMatch(html,/id="(?:report-hub|export-dashboard|worklist-open|worklist-dialog)"/);
+  const toolbar=html.match(/id="records-tools"[\s\S]*?(?=<div class="detail-limits")/)[0];
+  for(const id of ['search','device-open','device-delta-open']) assert.ok(toolbar.includes(`id="${id}"`));
+  assert.equal([...html.matchAll(/id="device-import"/g)].length,1);
+  assert.match(html,/id="device-coverage"[\s\S]*id="device-import"[\s\S]*<a[^>]+id="device-inventory-example"[^>]+href="\.\/device-inventory-example\.csv"[^>]+download[^>]*>下載 CSV 範例<\/a>[\s\S]*id="device-import-status"[^>]+role="status"[\s\S]*<section id="device-single"/);
+});
+
+const site='http://localhost:38171/';
+const now=Date.parse('2026-12-24T04:00:00.000Z');
+const editionId='a'.repeat(64);
+const row={id:'cisco-sa-ui-test-abcd1234',title:'Synthetic Cisco advisory',impact:'High',products:['ASA'],cves:[],published:'2026-12-18T07:00:00.000Z',modified:'2026-12-18T07:00:00.000Z'};
+const shared={rows:[row],coverageStart:'2026-11-02',revisionCoverageStart:'2026-11-02',checkedAt:'2026-12-24T02:45:00.000Z',coveredThrough:'2026-12-24T02:30:00.000Z',revisionCoveredThrough:'2026-12-24T02:20:17.500Z',edition:editionId};
+const local={...shared,checkedAt:'2026-12-24T03:59:00.000Z',coveredThrough:'2026-12-24T03:54:05.000Z',revisionCoveredThrough:'2026-12-24T03:55:00.000Z'};
+const archive=makeArchive({...shared,checkedAt:'2026-12-21T03:00:00.000Z',coveredThrough:'2026-12-20T16:00:00.000Z',revisionCoveredThrough:'2026-12-20T16:00:00.000Z'},'v1.8.0');
+const jsonHash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const entry={week:archive.week,checkedAt:archive.snapshot.checkedAt,sha256:jsonHash(archive)};
+const pinned={...shared,checkedAt:'2026-12-23T02:45:00.000Z',coveredThrough:'2026-12-23T02:30:00.000Z',revisionCoveredThrough:'2026-12-23T02:20:00.000Z'};
+const pinnedId=jsonHash(pinned);
+const legacy=shareLink(site,{days:7,week:'2026-12-21',sort:'priority',query:'',product:'ASA',severity:'',change:''},{...pinned,edition:pinnedId},null,Date.parse(pinned.checkedAt));
+const deviceStub=`export function openDeviceChecker(snapshot,options){
+  window.deviceCall={checkedAt:snapshot.checkedAt,options};
+  document.querySelector('#device-single').hidden=Boolean(options?.batch);
+  document.querySelector('#device-batch').hidden=!options?.batch;
+  document.querySelector('#device-dialog').showModal();
+}`;
+
+async function fixture(page,useLocal=false){
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.clock.setFixedTime(now);
+  await page.addInitScript(({useLocal,local})=>{
+    window.print=()=>{};
+    localStorage.setItem('psirt-personal-review-v1','{"fixture":true}');
+    if(useLocal)localStorage.setItem('cisco-psirt-pages-report-v1',JSON.stringify(local));
+  },{useLocal,local});
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin==='https://raw.githubusercontent.com'&&url.pathname===new URL(CHECK_HISTORY_URL).pathname){
+      return route.fulfill({json:[{edition:editionId,checkedAt:'2026-12-24T03:45:00.000Z',reason:'verified-current',runId:'1'}],headers:{'Access-Control-Allow-Origin':'*'}});
+    }
+    if(url.origin!==new URL(site).origin)return route.abort();
+    switch(url.pathname){
+      case '/': return route.fulfill({contentType:'text/html',body:html});
+      case '/devices.js': return route.fulfill({contentType:'text/javascript',body:deviceStub});
+      case '/data/advisories.json': return route.fulfill({json:{...shared,archives:[entry]}});
+      case `/data/archives/${entry.week}.json`: return route.fulfill({json:archive});
+      case `/data/archives/editions/${pinnedId}.json`: return route.fulfill({json:pinned});
+    }
+    const name=url.pathname.slice(1);
+    const dir=/\.(js|css|svg|webp)$/.test(name)||name==='report-translation.mjs'?'ui/':'';
+    return /^[a-z][a-z\d.-]+$/.test(name) ? route.fulfill({path:new URL('../'+dir+name,import.meta.url).pathname,contentType:/\.m?js$/.test(name)?'text/javascript':undefined}).catch(()=>route.abort()) : route.abort();
+  });
+  return errors;
+}
+
+const cutoff=(page,value)=>page.waitForFunction(value=>document.querySelector('#coverage-through')?.textContent.includes(value),value);
+
+async function verifyDevice(page,button,expected){
+  await page.locator(button).click();
+  const dialog=page.locator('#device-dialog[open]');
+  await dialog.waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.deviceCall),expected);
+  if(expected.options.batch){
+    for(const selector of ['#device-import','#device-inventory-example','#device-import-status']){
+      assert.equal(await dialog.locator(selector).isVisible(),true,selector+' should be visible in empty batch mode');
+    }
+    assert.equal(await dialog.locator('#device-single').isVisible(),false);
+  }
+  await dialog.getByRole('button',{name:'關閉',exact:true}).click();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),button.slice(1));
+}
+
+test('one-click dashboard preview and device buttons use the exact snapshot and time range', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME,headless:true});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce',timezoneId:'America/Los_Angeles'});
+    page.setDefaultTimeout(3500);
+    const errors=await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info').waitFor();
+    await cutoff(page,'2026-12-20 23:59:59');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+    await page.locator('#report-tools').click();
+    await page.locator('#report-preview[open]').waitFor();
+    const label=await page.locator('#coverage-through').textContent();
+    assert.ok((await page.locator('#report-content').textContent()).includes(label));
+    assert.ok(await page.locator('#email-report').isVisible());
+    await page.locator('#save-report').click();
+    assert.ok((await page.locator('#report-print').textContent()).includes(label));
+    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    await page.locator('#close-report').click();
+    await page.locator('#search').focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'device-open');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'device-delta-open');
+    await verifyDevice(page,'#device-delta-open',{checkedAt:shared.checkedAt,options:{source:'最新共用資料',outsidePeriod:true,batch:true}});
+    await page.locator('#week').selectOption('2026-12-21');
+    await cutoff(page,'2026-12-24 10:20:17');
+    await page.locator('#verified-check').waitFor();
+    assert.match(await page.locator('#verified-check').textContent(),/^最近確認 .+（無變更）$/);
+    assert.equal(await page.locator('#coverage-through').textContent(),'資料涵蓋至 2026-12-24 10:20:17（台灣時間）');
+    await verifyDevice(page,'#device-open',{checkedAt:shared.checkedAt,options:{source:'最新共用資料',outsidePeriod:false}});
+    assert.equal(await page.evaluate(()=>localStorage.getItem('psirt-personal-review-v1')),'{"fixture":true}');
+    assert.deepEqual(errors,[]);
+    await page.close();
+
+    const cached=await browser.newPage({reducedMotion:'reduce'});
+    cached.setDefaultTimeout(3500);
+    const cachedErrors=await fixture(cached,true);
+    await cached.goto(legacy);
+    await cached.locator('#shared-view').waitFor();
+    assert.match(await cached.locator('#shared-label').textContent(),/^分享檢視/);
+    await cutoff(cached,'2026-12-23 10:20:00');
+    await verifyDevice(cached,'#device-open',{checkedAt:local.checkedAt,options:{source:'本機查核資料',outsidePeriod:true}});
+    await cached.locator('#leave-share').click();
+    await cutoff(cached,'2026-12-24 11:54:04');
+    await verifyDevice(cached,'#device-open',{checkedAt:local.checkedAt,options:{source:'本機查核資料',outsidePeriod:false}});
+    assert.deepEqual(cachedErrors,[]);
+  }finally{await browser.close();}
+});

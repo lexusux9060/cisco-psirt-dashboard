@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readSnapshot } from '../cisco-listing.mjs';
+import { parseInventory } from '../devices.mjs';
 
 test('offline Pages build verifies the release without changing the input checkout', async t => {
   const temp = await mkdtemp(join(tmpdir(), 'psirt-release-'));
@@ -50,6 +51,14 @@ test('offline Pages build verifies the release without changing the input checko
   const manifest=JSON.parse(await output('version.json'));
   assert.equal(manifest.version,(await readFile(join(temp,'VERSION'),'utf8')).trim());
   assert.equal(manifest.edition,outputReport.edition);
+  const exampleName='device-inventory-example.csv';
+  const example=await readFile(join(temp,'dist/pages',exampleName));
+  assert.equal(example.toString('utf8'),'\ufeffplatform,version,model\nASA,9.20.3.4,\nIOS-XE,17.12.4,Catalyst 9300\n');
+  assert.deepEqual(parseInventory(example.toString('utf8')),[
+    {platform:'ASA',version:'9.20.3.4',model:''},
+    {platform:'IOS-XE',version:'17.12.4',model:'Catalyst 9300'},
+  ]);
+  assert.equal(manifest.assetHashes[exampleName],createHash('sha256').update(example).digest('hex'));
   for(const [name,hash] of Object.entries(manifest.assetHashes))assert.equal(createHash('sha256').update(await readFile(join(temp,'dist/pages',name))).digest('hex'),hash);
   assert.equal(outputReport.rows.length, report.rows.length);
   assert.ok(outputReport.archives.length >= 1);

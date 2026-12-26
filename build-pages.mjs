@@ -14,7 +14,7 @@ const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
 const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs','evidence.mjs','risk.mjs','health.mjs','devices.mjs'];
-const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','worklist.js','devices.js','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.webp'];
+const assets = ['styles.css','reports.css','dashboard.js','reports.js','tools.js','worklist.js','devices.js','device-inventory-example.csv','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.webp'];
 
 async function publishArchives(report, out) {
   const dir = 'data/archives/';
@@ -174,7 +174,7 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
     ...Object.entries(pdfAssets).map(([name,source])=>copyFile(new URL(source,dependencyRoot),file(out+name)))
   ]);
   // A public release checks the actual served resources in addition to the data edition.
-  const criticalAssets=['index.html','dashboard.js','styles.css','summary.mjs','share.mjs','devices.mjs','devices.js','reports.js','reports.css','dashboard-pdf.mjs','pdfmake.min.js','NotoSansTC-Regular.ttf'];
+  const criticalAssets=['index.html','dashboard.js','styles.css','summary.mjs','share.mjs','devices.mjs','devices.js','device-inventory-example.csv','reports.js','reports.css','dashboard-pdf.mjs','pdfmake.min.js','NotoSansTC-Regular.ttf'];
   const assetHashes=Object.fromEntries(await Promise.all(criticalAssets.map(async name=>[name,createHash('sha256').update(await readFile(file(out+name))).digest('hex')])));
   await writeFile(file(out+'version.json'),JSON.stringify({version:(await read('VERSION')).trim(),edition:report.edition,assetHashes})+'\n');
   // The checked-in snapshot keeps the weekly history across independent runs.

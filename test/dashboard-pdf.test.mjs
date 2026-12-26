@@ -26,6 +26,12 @@ test('PDF definition keeps the same filter scope, product count, date and clicka
   const empty=dashboardPdfDefinition({...report,rows:[],detailCount:'0'},logo,trend);
   assert.ok(!JSON.stringify(empty).includes('CVE-2026-131524'));
 });
+test('native dashboard PDF prints data coverage separately from the snapshot check time',()=>{
+  const coverageThrough='資料涵蓋至 2026-12-20 23:59:59（台灣時間）';
+  const {content}=dashboardPdfDefinition({...report,coverageThrough},logo,trend);
+  assert.ok(content.some(item=>item.text===coverageThrough));
+  assert.ok(content.some(item=>item.text?.includes(report.source+' '+report.checkedAt)));
+});
 test('real PDF engine embeds the Traditional Chinese font and writes multiple pages without truncating links',async()=>{
   const font=fileURLToPath(new URL('../node_modules/@expo-google-fonts/noto-sans-tc/400Regular/NotoSansTC_400Regular.ttf',import.meta.url));
   const fonts={NotoTC:{normal:font,bold:font,italics:font,bolditalics:font}};

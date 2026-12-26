@@ -25,21 +25,33 @@ function readRepairs(){try{const value=JSON.parse(localStorage.getItem(repairSto
 const cveItems=r=>r.row.cves.length?r.row.cves:[r.row.id];
 const basis=r=>r.sourceConflict?'來源差異':r.conditional?'需核對設定':r.article?'Cisco 公告產品表（公告層級）':r.unavailable?'尚未完成':r.state==='unknown'?'缺少明確版本資料':'Cisco CSAF 明確版本';
 const fixText=r=>[...r.firstFixed,...(r.article?.fixPlan??[])].join('、');
-export function openDeviceChecker(snapshot,{batch=false}={}) {
+export function openDeviceChecker(snapshot,{batch=false,source='最新共用資料',outsidePeriod=false}={}) {
   const dialog=$('device-dialog');
   if(dialog.open)return;
   const platform=$('device-platform'),version=$('device-version'),model=$('device-model');
   const form=$('device-form'),list=$('device-results'),status=$('device-status'),inventory=$('device-inventory'),filter=$('device-result-filter');
-  let controller=null,results=[],device=null,generation=0,batchRows=[],batchGroups=new Map(),repairs=readRepairs();
+  const importFile=$('device-import'),importStatus=$('device-import-status'),batchStatus=$('device-batch-status');
+  let controller=null,importing=false,results=[],device=null,generation=0,batchRows=[],batchGroups=new Map(),repairs=readRepairs();
   platform.replaceChildren(...devicePlatforms.map(p=>new Option(p,p)));
   if(lastInput){platform.value=lastInput.platform;version.value=lastInput.version;model.value=lastInput.model;}
   else {version.value='';model.value='';}
   const selected=()=>validateDevice({platform:platform.value,version:version.value,model:model.value});
+  function syncRunControls(){
+    const busy=Boolean(controller)||importing;
+    importFile.disabled=busy;
+    $('device-check').disabled=busy;
+    $('device-batch-run').disabled=busy||!devices.length;
+  }
+  function showBatchInventory(){
+    batchStatus.textContent=devices.length?'已儲存 '+devices.length+' 台設備。':'請匯入 CSV，或在「查核單台」儲存設備。';
+  }
   function updateInventory(){
     inventory.replaceChildren(new Option('選擇已儲存的設備',''),...devices.map(d=>new Option(d.platform+' '+d.version+(d.model?' · '+d.model:''),idFor(d))));
     inventory.value='';
     $('device-remove').disabled=true;
     $('device-inventory-export').disabled=!devices.length;
+    showBatchInventory();
+    syncRunControls();
   }
   function fill(d){platform.value=d.platform;version.value=d.version;model.value=d.model;lastInput=d;}
   const visibleResults=()=>{const order=['affected','possible','unknown','fixed'];return results.filter(r=>!filter.value||r.state===filter.value).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state));};
@@ -100,14 +112,14 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
     generation++;
     controller?.abort();
     controller=null;
-    $('device-check').disabled=false;
+    syncRunControls();
     $('device-cancel').hidden=true;
     $('device-batch-stop').hidden=true;
-    $('device-batch-run').disabled=false;
   }
   function clear(){stop();results=[];device=null;filter.value='';$('device-filter-wrap').hidden=true;status.textContent='輸入設備版本後開始查核。';$('device-summary').replaceChildren();list.replaceChildren();$('device-export').disabled=true;$('device-export-all').hidden=true;$('device-retry').hidden=true;$('device-repair-export').hidden=true;$('device-form-fields').hidden=false;$('device-edit').hidden=true;}
   updateInventory();clear();
-  $('device-coverage').textContent='涵蓋 '+snapshot.coverageStart+' 至 '+timestamp(snapshot.checkedAt)+'（台灣時間）';
+  const through=Date.parse(snapshot.coveredThrough)<=Date.parse(snapshot.revisionCoveredThrough)?snapshot.coveredThrough:snapshot.revisionCoveredThrough;
+  $('device-coverage').textContent=`使用${source} · 資料涵蓋 ${snapshot.coverageStart} 至 ${timestamp(through)}（台灣時間）${outsidePeriod?' · 不受目前週次及搜尋限制':''}`;
   $('device-official').href=softwareChecker;
   inventory.onchange=()=>{const d=devices.find(item=>idFor(item)===inventory.value);if(d){fill(d);clear();}$('device-remove').disabled=!d;};
   form.oninput=event=>{if([platform,version,model].includes(event.target)){lastInput={platform:platform.value,version:version.value,model:model.value};inventory.value='';$('device-remove').disabled=true;if(controller||device)clear();}};
@@ -116,14 +128,28 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
     catch(error){status.textContent=error.message;}
   };
   $('device-remove').onclick=()=>{devices=devices.filter(d=>idFor(d)!==inventory.value);persist();updateInventory();status.textContent='已移除該設備。';};
-  $('device-import').onchange=async event=>{
-    try{const file=event.target.files?.[0];if(!file)return;if(file.size>128000)throw Error('CSV 檔案太大。');
-      const parsed=parseInventory(await file.text());
-      const merged=[...new Map([...devices,...parsed].map(d=>[idFor(d),d])).values()];
-      if(merged.length>100)throw Error('最多儲存 100 項設備。');
-      devices=merged;const stored=persist();updateInventory();status.textContent=(stored?'已匯入':'本次頁面已匯入')+' '+parsed.length+' 項設備。';
-    }catch(error){status.textContent=error.message;}finally{event.target.value='';}
-  };
+  importFile.value='';importStatus.textContent='尚未匯入 CSV。';
+  async function importInventory(){
+    const file=importFile.files?.[0];
+    if(!file||importing)return;
+    if(controller){importFile.value='';importStatus.textContent='查核進行中，請在查核結束後再匯入 CSV。';return;}
+    importing=true;syncRunControls();importStatus.textContent='正在讀取 CSV…';
+    const isCurrent=()=>dialog.open&&importFile.onchange===importInventory;
+    try{
+      if(file.size>128000)throw Error('CSV 檔案太大。');
+      const text=await file.text().catch(()=>{throw Error('無法讀取 CSV 檔案。');});
+      if(!isCurrent())return;
+      const parsed=parseInventory(text),merged=new Map(devices.map(d=>[idFor(d),d])),before=merged.size;
+      for(const d of parsed)merged.set(idFor(d),d);
+      if(merged.size>100)throw Error('最多儲存 100 項設備。');
+      const added=merged.size-before,duplicates=parsed.length-added;
+      devices=[...merged.values()];const stored=persist();updateInventory();
+      if(batchGroups.size)syncBatchRetry();
+      importStatus.textContent=(stored?'已匯入':'本次頁面已匯入')+' '+added+' 項新設備。'+(duplicates?' 略過 '+duplicates+' 項重複設備。':'');
+    }catch(error){if(isCurrent())importStatus.textContent=error.message;}
+    finally{if(isCurrent()){importFile.value='';importing=false;syncRunControls();}}
+  }
+  importFile.onchange=importInventory;
   $('device-inventory-export').onclick=()=>download({header:['platform','version','model'],rows:devices.map(d=>[d.platform,d.version,d.model])},'Cisco-device-inventory.csv');
   const completeResults=()=>{
     $('device-filter-wrap').hidden=true;
@@ -137,12 +163,12 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
     $('device-summary').scrollIntoView({block:'nearest'});
   };
   async function run(retry=false){
-    if(controller)return;
+    if(controller||importing)return;
     if(!retry){clear();try{device=selected();lastInput=device;}catch(error){status.textContent=error.message;return;}}
     const targets=retry?results.filter(r=>r.unavailable).map(r=>r.row):snapshot.rows;
     controller=new AbortController();
     const id=++generation,signal=controller.signal;
-    $('device-check').disabled=true;$('device-cancel').hidden=false;
+    syncRunControls();$('device-cancel').hidden=false;
     status.textContent='正在核對 Cisco 版本資料…';
     try{
       const next=await checkDevices(targets,device,{signal,onProgress:(done,total)=>{if(id===generation)status.textContent='已查核 '+done+' / '+total+' 則公告…';}});
@@ -150,7 +176,7 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
       if(retry){const updated=new Map(next.map(r=>[r.row.id,r]));results=results.map(r=>updated.get(r.row.id)??r);}else results=next;
       completeResults();
     }catch(error){if(id===generation&&!signal.aborted)status.textContent='暫時無法完成查核，請稍後重試。';}
-    finally{if(id===generation){controller=null;$('device-check').disabled=false;$('device-cancel').hidden=true;}}
+    finally{if(id===generation){controller=null;syncRunControls();$('device-cancel').hidden=true;}}
   }
   form.onsubmit=event=>{event.preventDefault();run();};
   $('device-cancel').onclick=()=>{stop();status.textContent='已停止查核，可重新開始。';};
@@ -164,6 +190,9 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
   $('device-export').onclick=()=>exportResults(visibleResults());
   $('device-export-all').onclick=()=>exportResults(results);
   const single=$('device-single'), batchPanel=$('device-batch'), body=$('device-batch-results');
+  function syncBatchRetry(){
+    $('device-batch-retry').hidden=!devices.some(d=>!batchGroups.has(idFor(d))||batchGroups.get(idFor(d)).results.some(r=>r.unavailable));
+  }
   function renderBatch(){
     body.replaceChildren();batchRows=[];
     const pendingView=$('device-batch-view').value==='pending';
@@ -185,7 +214,7 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
       items.addEventListener('toggle',draw);draw();group.append(items);body.append(group);
       for(const {result:r,label,prior} of visible)batchRows.push([d.platform,d.version,d.model,r.row.id,label,prior?labels[prior.state]:'',labels[r.state],r.affected.join('、'),r.row.modified,r.row.url,fixText(r),basis(r)]);
     }
-    $('device-batch-retry').hidden=!devices.some(d=>!batchGroups.has(idFor(d))||batchGroups.get(idFor(d)).results.some(r=>r.unavailable));
+    syncBatchRetry();
     $('device-delta-export').hidden=!batchRows.length;
     $('device-repair-export').hidden=!batchGroups.size;
   }
@@ -193,8 +222,7 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
     clear();single.hidden=mode==='batch';batchPanel.hidden=mode!=='batch';
     $('device-export').hidden=mode==='batch';
     $('device-delta-export').hidden=mode!=='batch'||!batchRows.length;
-    $('device-batch-status').textContent=devices.length?'已儲存 '+devices.length+' 台設備。':'請先透過「查核單台」儲存或匯入設備。';
-    $('device-batch-run').disabled=!devices.length;
+    showBatchInventory();
     $('device-single-tab').setAttribute('aria-pressed',String(mode==='single'));
     $('device-batch-tab').setAttribute('aria-pressed',String(mode==='batch'));
     if(mode==='batch'&&batchGroups.size)renderBatch();
@@ -202,16 +230,16 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
   $('device-single-tab').onclick=()=>setMode('single');
   $('device-batch-tab').onclick=()=>setMode('batch');
   async function runBatch(retry=false){
-    if(controller||!devices.length)return;
+    if(controller||importing||!devices.length)return;
     controller=new AbortController();
     const id=++generation,signal=controller.signal,history=readHistory();
     if(!retry){body.replaceChildren();batchRows=[];batchGroups=new Map();}
-    $('device-delta-export').hidden=true;$('device-batch-run').disabled=true;$('device-batch-stop').hidden=false;
+    $('device-delta-export').hidden=true;syncRunControls();$('device-batch-stop').hidden=false;
     $('device-batch-retry').hidden=true;
     try{
       for(let i=0;i<devices.length;i++){
         const d=devices[i],key=idFor(d);
-        $('device-batch-status').textContent='查核 '+(i+1)+' / '+devices.length+' · '+d.platform+' '+d.version;
+        batchStatus.textContent='查核 '+(i+1)+' / '+devices.length+' · '+d.platform+' '+d.version;
         const existing=retry?batchGroups.get(key):null;
         const targets=existing?existing.results.filter(r=>r.unavailable).map(r=>r.row):snapshot.rows;
         if(existing&&!targets.length)continue;
@@ -228,14 +256,14 @@ export function openDeviceChecker(snapshot,{batch=false}={}) {
         history[key]={checkedAt:new Date().toISOString(),rows:[...priorRows.values()]};
         saveHistory(history);
       }
-      if(id===generation){renderBatch();$('device-batch-status').textContent='已完成 '+batchGroups.size+' 台設備 · '+batchRows.length+' 項需要檢視。';}
-    }catch{if(id===generation)$('device-batch-status').textContent='查核中斷，已完成的結果仍可下載。';}
-    finally{if(id===generation){controller=null;$('device-batch-run').disabled=false;$('device-batch-stop').hidden=true;renderBatch();}}
+      if(id===generation){renderBatch();batchStatus.textContent='已完成 '+batchGroups.size+' 台設備 · '+batchRows.length+' 項需要檢視。';}
+    }catch{if(id===generation)batchStatus.textContent='查核中斷，已完成的結果仍可下載。';}
+    finally{if(id===generation){controller=null;syncRunControls();$('device-batch-stop').hidden=true;renderBatch();}}
   }
   $('device-batch-run').onclick=()=>runBatch(false);
   $('device-batch-retry').onclick=()=>runBatch(true);
-  $('device-batch-view').onchange=()=>{if(!controller){renderBatch();$('device-batch-status').textContent='已完成 '+batchGroups.size+' 台設備 · '+batchRows.length+' 項需要檢視。';}};
-  $('device-batch-stop').onclick=()=>{stop();renderBatch();$('device-batch-status').textContent='已停止，保留已完成的結果。';};
+  $('device-batch-view').onchange=()=>{if(!controller){renderBatch();batchStatus.textContent='已完成 '+batchGroups.size+' 台設備 · '+batchRows.length+' 項需要檢視。';}};
+  $('device-batch-stop').onclick=()=>{stop();renderBatch();batchStatus.textContent='已停止，保留已完成的結果。';};
   $('device-delta-export').onclick=()=>download({header:['設備平台','版本','型號','公告 ID','異動','前次','本次','符合 CVE','修訂','Cisco 公告','修正版本／計畫','判定依據'],rows:batchRows},'Cisco-PSIRT-device-changes.csv');
   $('device-repair-export').onclick=()=>{
     const groups=batchPanel.hidden?[{d:device,results}]:[...batchGroups.values()];

@@ -11,10 +11,13 @@ const versionKey=value=>normalize(value).replace(/\s+patch\s+(\d+)$/i,'p$1').rep
 const releaseTrain=value=>versionKey(value).match(/^\d+\.\d+/)?.[0]??'';
 const hardwareFamilies=['Nexus','Firepower','Secure Firewall','Industrial Security','UCS','MDS 9000','WLC'];
 export function validateDevice(input) {
-  const platform=devicePlatforms.find(p=>normalize(p)===normalize(input.platform));
+  const platformName=normalize(input.platform);
+  const platform=devicePlatforms.find(p=>normalize(p)===platformName);
   const version=String(input.version??'').trim();
   const model=String(input.model??'').trim();
-  if(!devicePlatforms.includes(platform)||!validVersion(version.replace(/\s+patch\s+(\d+)$/i,'p$1'))||model.length>120)throw Error('請輸入 Cisco 產品平台與有效軟體版本。');
+  if(!platform)throw Error(platformName?'不支援這個 Cisco 產品平台。':'未填寫 Cisco 產品平台。');
+  if(!validVersion(version.replace(/\s+patch\s+(\d+)$/i,'p$1')))throw Error('軟體版本無效。');
+  if(model.length>120)throw Error('型號不可超過 120 個字元。');
   return {platform,version,model};
 }
 
@@ -235,24 +238,38 @@ export function repairRecord(records,device,row,cve){
 
 export function parseInventory(text) {
   if(text.length>128000)throw Error('CSV 檔案太大。');
+  text=text.replace(/^\ufeff/,'');
   const records=[];
-  let line=[],value='',quoted=false;
+  let cells=[],value='',quoted=false,line=1,rowStart=1;
+  const finishRow=()=>{
+    cells.push(value);
+    if(cells.some(cell=>cell.trim()))records.push({cells,rowStart});
+    cells=[];value='';
+  };
+  const rowError=(row,reason)=>Error(`CSV 第 ${row} 列：${reason}`);
   for(let i=0;i<text.length;i++){
     const char=text[i];
     if(char==='"'){
       if(quoted&&text[i+1]==='"'){value+='"';i++;}
       else quoted=!quoted;
-    }else if(char===','&&!quoted){line.push(value);value='';}
-    else if((char==='\n'||char==='\r')&&!quoted){
-      if(char==='\r'&&text[i+1]==='\n')i++;
-      line.push(value);records.push(line);line=[];value='';
+    }else if(char===','&&!quoted){cells.push(value);value='';}
+    else if(char==='\n'||char==='\r'){
+      const newline=char==='\r'&&text[i+1]==='\n'?char+text[++i]:char;
+      line++;
+      if(quoted)value+=newline;
+      else{finishRow();rowStart=line;}
     }else value+=char;
   }
-  if(quoted)throw Error('CSV 引號不完整。');
-  if(line.length||value){line.push(value);records.push(line);}
-  const lines=records.filter(row=>row.some(cell=>cell.trim()));
-  const headers=lines.shift()?.map(value=>value.replace(/^\ufeff/,'').trim().toLowerCase());
-  if(!headers||!headers.includes('platform')||!headers.includes('version'))throw Error('CSV 需有 platform、version 欄位，可加 model。');
-  if(lines.length>100)throw Error('一次最多匯入 100 項設備。');
-  return lines.map(row=>validateDevice({platform:row[headers.indexOf('platform')],version:row[headers.indexOf('version')],model:row[headers.indexOf('model')]}));
+  if(quoted)throw rowError(rowStart,'引號不完整。');
+  finishRow();
+  const header=records.shift();
+  const headers=header?.cells.map(value=>value.trim().toLowerCase())??[];
+  const platform=headers.indexOf('platform'),version=headers.indexOf('version'),model=headers.indexOf('model');
+  const missingHeader='需有 platform、version 欄位，可加 model。';
+  if(platform<0||version<0)throw (header?rowError(header.rowStart,missingHeader):Error('CSV '+missingHeader));
+  if(records.length>100)throw Error('一次最多匯入 100 項設備。');
+  return records.map(({cells,rowStart})=>{
+    try{return validateDevice({platform:cells[platform],version:cells[version],model:cells[model]});}
+    catch(error){throw rowError(rowStart,error.message);}
+  });
 }
