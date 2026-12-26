@@ -16,6 +16,8 @@ try{
   await page.goto(url,{waitUntil:'domcontentloaded'});
   const locate=selector=>page.locator(selector);
   await locate('#dashboard').waitFor();
+  await locate('#startup-loading').waitFor({state:'hidden'});
+  assert.equal(await locate('#startup-recovery').isVisible(),false,'Healthy site must not display startup recovery');
   assert.equal(await page.evaluate(async()=> (await (await fetch('./version.json',{cache:'no-store'})).json()).version),version);
   assert.match(await locate('#report-tools').innerText(),/匯出儀表板 PDF/);
   assert.equal(await locate('#report-hub, #worklist-open, #worklist-dialog').count(),0);

@@ -15,6 +15,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: 確認公開來源不含內部文件
+        run: |
+          private_files=$(git ls-files -- AGENTS.md OPTIMIZATION_BACKLOG.md docs project-history releases .github/pull_request_template.md)
+          test -z "$private_files" || { echo '::error::Private collaboration documents or release-note files are tracked'; exit 1; }
       - uses: actions/setup-node@v6
         with:
           node-version: '24'

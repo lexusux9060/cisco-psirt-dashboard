@@ -232,7 +232,7 @@ function impactChart(impact) {
   label.setAttribute('x',50);
   label.setAttribute('y',56);
   label.setAttribute('text-anchor','middle');
-  label.textContent = sum ? String(sum) : impact.some(entry=>entry.display==='—') ? '—' : '0';
+  label.textContent = sum ? String(sum) : impact.some(entry=>entry.display==='未確認') ? '—' : '0';
   chart.append(label);
   return chart;
 }
@@ -240,16 +240,17 @@ function impactChart(impact) {
 export function openDashboardReport(report) {
   beginReport('Cisco PSIRT 儀表板報告', report.period);
   if (report.rows.length <= 5) reportContent.classList.add('compact-overview');
-  const settings = '篩選 ' + report.filters.join(' · ') + '　' + report.source + ' ' + (report.checkedAt || '未提供');
+  const settings = '篩選 ' + report.filters.join(' · ');
   reportContent.append(node('p',settings,'report-muted'));
   if (report.coverageThrough) reportContent.append(node('p',report.coverageThrough,'report-muted'));
+  if (report.coverageLimited) reportContent.append(node('p','僅統計已收錄公告，未確認不代表 0 則。','report-muted'));
   reportContent.append(node('p','全級別 ' + report.allCount + ' 則　符合篩選 ' + report.total +
     '　明細顯示 ' + report.detailCount + ' 則','report-muted'));
-  if (report.warning) reportContent.append(node('p',report.warning,'report-notice'));
   const metrics = node('div',undefined,'report-kpis');
   for (const entry of report.impact) {
     const card = node('div');
-    card.append(node('span',entry.name),node('strong',entry.display),node('small',entry.delta));
+    card.append(node('span',entry.name),node('strong',entry.display));
+    if(entry.delta)card.append(node('small',entry.delta));
     metrics.append(card);
   }
   const trend = node('div',undefined,'plot report-trend');
@@ -259,18 +260,17 @@ export function openDashboardReport(report) {
   const charts = node('div',undefined,'report-charts');
   charts.append(reportSection('公告發布與更新趨勢',trend),reportSection('篩選後的級別分布',composition));
   const products = node('ul',undefined,'report-products');
-  // Omit known zeroes as the catalog grows. Keep unverified counts visible.
-  const listed = report.products.filter(entry=>entry.display!=='0');
-  if (!listed.length) products.append(node('li','本期無符合條件的產品'));
+  const listed = report.products.filter(entry=>Number(entry.display)>0);
+  if (!listed.length) products.append(node('li','已收錄公告無符合條件的產品'));
   for (const entry of listed) {
     const item = node('li');
     item.append(node('span',entry.name),node('strong',entry.display));
     products.append(item);
   }
   const advisoryList = node('div');
-  const limits = [report.detailDate, report.query ? '搜尋「'+report.query+'」' : ''].filter(Boolean);
+  const limits = [report.detailDate ? '明細日期：'+report.detailDate : '', report.searchFiltered ? '明細已套用關鍵字篩選' : ''].filter(Boolean);
   advisoryList.append(node('p',report.detailCount + ' 則明細' + (Number.isFinite(report.uniqueCves)?' · '+report.uniqueCves+' 個不重複 CVE':'') +
-    (limits.length ? ' · ' + limits.join(' · ') + '僅套用於明細' : ''),'report-muted'));
+    (limits.length ? ' · ' + limits.join(' · ') : ''),'report-muted'));
   if (report.rows.length) {
     const rows = report.rows.map(row => {
       const title = node('div');
@@ -290,7 +290,7 @@ export function openDashboardReport(report) {
     advisoryList.append(table(['Cisco 公告','日期（台灣時間）','Impact','產品平台'],rows,'report-table report-overview-table'));
   }
   reportContent.append(reportSection('影響等級 · '+report.total,metrics),charts,
-    reportSection('受影響產品平台（省略 0 則項目）',products),reportSection('公告明細',advisoryList));
+    reportSection('有收錄公告的產品平台',products),reportSection('公告明細',advisoryList));
   reportContent.append(node('p','首次發布或 Last Updated 落在期間即納入。每則公告只計一次。','report-muted'));
   progress.textContent = saveHint;
   saveButton.disabled = false;

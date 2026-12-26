@@ -17,7 +17,7 @@
   <link rel="modulepreload" href="./catalog.mjs">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./reports.css">
-  <script type="module" src="./dashboard.js"></script>
+  <script id="dashboard-entry" type="module" src="./dashboard.js"></script>
 </head>
 <body>
   <a class="skip" href="#title">跳到統計</a>
@@ -66,7 +66,7 @@
         <p id="shared-label" role="status"></p>
         <button id="leave-share" type="button" class="button">返回最新資料</button>
       </div>
-      <p id="schedule-warning" class="warning" hidden role="status"><span id="schedule-message">共用週報待更新。可先在此瀏覽器查核。</span> <a href="https://github.com/lexusux9060/cisco-psirt-dashboard/actions/workflows/deploy.yml" target="_blank" rel="noopener noreferrer">維運補跑 ↗</a></p>
+      <p id="schedule-warning" class="warning" hidden role="status"><span id="schedule-message">共用週報待更新。可先在此瀏覽器查核。</span></p>
       <div class="refresh-result" id="update-notice" hidden>
         <p id="update-text" role="status" aria-atomic="true"></p>
         <button class="button" type="button" id="apply-update">套用更新</button>
@@ -101,6 +101,13 @@
       </div>
       <div class="active-filters" id="active-filters"></div>
       <p id="warning" class="warning" hidden></p>
+      <p id="startup-loading" class="caption" role="status">正在載入公告…</p>
+      <section id="startup-recovery" class="warning" aria-labelledby="startup-error" hidden>
+        <p id="startup-error" role="alert">無法載入儀表板。請重新開啟；若仍無法顯示，請用無痕視窗再試，或先到 Cisco 公告中心查詢。</p>
+        <a class="button" href="./">重新開啟儀表板</a>
+        <a class="button" href="https://sec.cloudapps.cisco.com/security/center/publicationListing.x">Cisco 公告中心</a>
+      </section>
+      <noscript><p class="warning">儀表板需要 JavaScript。請啟用後重新開啟，或前往 <a href="https://sec.cloudapps.cisco.com/security/center/publicationListing.x">Cisco 公告中心</a>。</p></noscript>
       <div id="skeleton" aria-hidden="true">
         <div class="skeleton-heading"><i></i><i></i></div>
           <div class="skeleton-metrics"><i></i><i></i><i></i><i></i><i></i></div>
@@ -128,7 +135,6 @@
           </div>
         </section>
         <div id="metrics" class="metrics" role="group" aria-label="全級別分布，可篩選影響等級"></div>
-        <p class="caption" id="comparison-note" hidden>前期資料尚未完整核對，暫不顯示增減。</p>
         <div class="pane-switch" id="pane-switch">
           <div role="group" aria-label="切換檢視">
             <button type="button" aria-controls="record-pane" aria-pressed="true" id="pane-list">明細</button>

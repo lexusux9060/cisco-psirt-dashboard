@@ -62,9 +62,9 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
   const tableLayout = compact?{...layout,paddingTop:()=>1.5,paddingBottom:()=>1.5}:layout;
   const metrics = report.impact.map(item=>({
     stack:[{text:item.name,fontSize:8,color:muted},{text:item.display,fontSize:16,color:grades[item.name]??navy},
-      {text:item.delta,fontSize:7.5,color:muted}],fillColor:'#f1f5f9'
+      ...(item.delta?[{text:item.delta,fontSize:7.5,color:muted}]:[])],fillColor:'#f1f5f9'
   }));
-  const productRows = report.products.filter(item=>item.display!=='0');
+  const productRows = report.products.filter(item=>Number(item.display)>0);
   const productColumns = compact?4:3;
   const products = [];
   for (let i=0;i<productRows.length;i+=productColumns) {
@@ -80,16 +80,16 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
     {stack:[{text:row.products.join('、')||'未提供'},...(!row.productsVerifiedAt&&row.impact!=='Informational'?[note('分類待複核')]:[])]}
   ]);
   const impactTable = {table:{widths:['*',31],body:[[head('Impact'),head('公告數')],...report.impact.map(item=>[item.name,{text:item.display,alignment:'right'}])]},layout:tableLayout,fontSize:compact?8:9};
-  const limits = [report.detailDate,report.query?'搜尋「'+report.query+'」':''].filter(Boolean);
+  const limits = [report.detailDate?'明細日期：'+report.detailDate:'',report.searchFiltered?'明細已套用關鍵字篩選':''].filter(Boolean);
   const content=[
     {svg:logo,width:compact?82:94,margin:[0,0,0,3]},
     {text:'Cisco PSIRT 儀表板報告',fontSize:compact?16:19,color:navy},
     note(report.period),
     {canvas:[{type:'line',x1:0,y1:0,x2:compact?539:519,y2:0,lineWidth:1.5,lineColor:blue}],margin:[0,4,0,5]},
-    note('篩選 '+report.filters.join(' · ')+'　'+report.source+' '+(report.checkedAt||'未提供')),
+    note('篩選 '+report.filters.join(' · ')),
     ...(report.coverageThrough?[note(report.coverageThrough)]:[]),
     note('全級別 '+report.allCount+' 則　符合篩選 '+report.total+'　明細顯示 '+report.detailCount+' 則'),
-    ...(report.warning?[{text:report.warning,fontSize:9,color:'#743215',margin:[0,3,0,2]}]:[]),
+    ...(report.coverageLimited?[note('僅統計已收錄公告，未確認不代表 0 則。')]:[]),
     heading('影響等級 · '+report.total),
     {table:{widths:['*','*','*','*','*'],body:[metrics]},layout:{...tableLayout,vLineWidth:()=>0.6,vLineColor:()=>'#d6e0e9'}},
     {columns:[
@@ -97,10 +97,10 @@ export function dashboardPdfDefinition(report, logo, trendSvg) {
       {width:'*',stack:[heading('篩選後的級別分布'),{columns:[{svg:severityChart(report.impact),width:60,margin:[0,16,4,0]},
         {...impactTable,width:'*'}],columnGap:5}]}
     ],columnGap:12},
-    heading('受影響產品平台（省略 0 則項目）'),
-    ...(products.length?[{table:{widths:Array(productColumns).fill('*'),body:products},layout:tableLayout,fontSize:compact?8.2:10}]:[note('本期無符合條件的產品')]),
+    heading('有收錄公告的產品平台'),
+    ...(products.length?[{table:{widths:Array(productColumns).fill('*'),body:products},layout:tableLayout,fontSize:compact?8.2:10}]:[note('已收錄公告無符合條件的產品')]),
     heading('公告明細'),
-    note(report.detailCount+' 則明細'+(Number.isFinite(report.uniqueCves)?' · '+report.uniqueCves+' 個不重複 CVE':'')+(limits.length?' · '+limits.join(' · ')+'僅套用於明細':'')),
+    note(report.detailCount+' 則明細'+(Number.isFinite(report.uniqueCves)?' · '+report.uniqueCves+' 個不重複 CVE':'')+(limits.length?' · '+limits.join(' · '):'')),
     ...(rows.length?[{
       table:{headerRows:1,dontBreakRows:report.rows.every(row=>row.title.length+row.cves.join('').length+row.products.join('').length<1500),
         widths:['*',109,53,91],

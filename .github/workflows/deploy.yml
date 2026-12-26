@@ -201,36 +201,3 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ needs.build.outputs.version }}
         run: PSIRT_CHROME=$(command -v google-chrome) node smoke-pages.mjs
-
-  release:
-    needs: [build, deploy]
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          ref: ${{ needs.build.outputs.source_sha }}
-      - name: 依版本紀錄建立 GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
-        run: |
-          set -euo pipefail
-          version=$(cat VERSION)
-          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test -s "releases/$version.md"
-          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $version already exists."
-            exit 0
-          fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" >/dev/null 2>&1; then
-            echo "Tag already exists without a release. Check the target before publishing."
-            exit 1
-          fi
-          gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" \
-            --title "Cisco PSIRT 安全公告追蹤 $version" --notes-file "releases/$version.md"

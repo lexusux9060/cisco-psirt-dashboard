@@ -2,3 +2,9 @@ dist/
 node_modules/
 __pycache__/
 .DS_Store
+/AGENTS.md
+/OPTIMIZATION_BACKLOG.md
+/docs/
+/project-history/
+/releases/
+/.github/pull_request_template.md

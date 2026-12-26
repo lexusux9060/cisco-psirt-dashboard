@@ -231,7 +231,6 @@ h2 { font-size:1.16rem; line-height:1.32; font-weight:700; margin:0; }
 .trend-search { margin-top:.5rem; color:var(--blue); font-size:.83rem; overflow-wrap:anywhere; }
 #drill-all { margin-top:.35rem; text-align:start; white-space:normal; }
 .plot .search-dot { fill:var(--blue); stroke:var(--canvas); stroke-width:1.8; pointer-events:none; }
-#comparison-note { margin-block:.45rem; }
 #watch-list label, .product { overflow-wrap:anywhere; }
 #other-note { margin:.55rem 0 0; color:var(--muted); font-size:.82rem; }
 #watch-list input { flex-shrink:0; }
@@ -701,6 +700,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 .list-actions .button { min-height:36px; }
 .records .advisory { padding-block:.75rem; }
 .records .advisory h3 { font-size:1rem; line-height:1.4; }
+.metric .unconfirmed { font-size:.875rem; color:var(--muted); }
 .filter-presets { align-self:center; min-width:0; font-size:.875rem; }
 .filter-presets[open] { grid-column:1/-1; }
 .preset-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.55rem; padding-top:.5rem; }
