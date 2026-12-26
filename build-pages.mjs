@@ -13,8 +13,8 @@ import {reconcileListing} from './health.mjs';
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
-const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','workbook.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs','evidence.mjs','risk.mjs','health.mjs','devices.mjs'];
-const assets = ['styles.css','reports.css','dashboard.js','period-picker.js','reports.js','tools.js','worklist.js','devices.js','device-inventory-example.csv','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.webp'];
+const modules = ['archives.mjs','catalog.mjs','cisco-listing.mjs','advisory-report.mjs','summary.mjs','report-data.mjs','share.mjs','email-draft.mjs','dashboard-pdf.mjs','outlook-client.mjs','evidence.mjs','risk.mjs','health.mjs','devices.mjs'];
+const assets = ['styles.css','reports.css','dashboard.js','period-picker.js','reports.js','worklist.js','devices.js','device-inventory-example.csv','report-translation.mjs','zh-Hant.json','zh-Hant-auto.json','ntt-data-logo.svg','ntt-innovation-curve.webp'];
 
 async function publishArchives(report, out) {
   const dir = 'data/archives/';

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {enrichEvidence,evidenceFromCsaf,applyEvidence} from '../evidence.mjs';
 import {snapshotHealth} from '../health.mjs';
 import {riskChanges,evidenceCounts} from '../risk.mjs';
-import {compareReports} from '../report-data.mjs';
 import {assessAdvisory,checkDevices,parseInventory,validateDevice} from '../devices.mjs';
 import {openVulnListing,compareListingSources} from '../openvuln.mjs';
 import {summarize,trendBins,dayMs,isoStart} from '../summary.mjs';
@@ -60,13 +59,11 @@ test('one health check validates coverage, schema and evidence due',()=>{
   const good={...row,evidence:{revision:row.modified,schema:3,csaf:true,article:true,articleMode:'revision'}};
   assert.equal(snapshotHealth({...snapshot,rows:[good]},now).publish,false);
 });
-test('risk-only changes show in version comparisons and trend mode preserves weekly totals',()=>{
+test('risk-only changes are detected and trend mode preserves weekly totals',()=>{
   const updated={...row,evidence:{revision:row.modified,schema:3,csaf:true,article:true,articleMode:'revision',exploitation:'known',maxCvss:10,fixStatus:'available'}};
   assert.ok(riskChanges(row,updated).includes('利用狀態變更'));
   const week='2026-12-14',state={week,days:7,query:'',sort:'risk'};
-  const result=compareReports({week,snapshot},{week,snapshot:{...snapshot,rows:[updated]}},state,now);
-  assert.equal(result.records[0].type,'updated');
-  assert.ok(result.records[0].label.includes('CVSS'));
+  assert.ok(riskChanges(row,updated).some(change=>change.includes('CVSS')));
   const changed={...row,modified:'2026-12-18T16:00:00.000Z'};
   const old=summarize({...snapshot,rows:[changed]},state,now),first=summarize({...snapshot,rows:[changed]},{...state,trendMode:'first'},now);
   assert.equal(old.selected.length,first.selected.length);
