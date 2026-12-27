@@ -189,9 +189,9 @@ function showArchive(next) {
   byId('archive-info').hidden = !next;
   byId('archive-message').hidden = true;
   byId('refresh').disabled = Boolean(edition || shareOnly);
-  byId('local-note').textContent = next ? '立即更新會回到最新資料' : '立即更新僅適用於此瀏覽器';
+  byId('local-note').textContent = next ? '更新成功後才會離開封存' : '立即更新僅適用於此瀏覽器';
   if (!next) return;
-  byId('refresh-result').hidden = true;
+  if (!refreshing) byId('refresh-result').hidden = true;
   byId('archive-source').textContent='封存';
   byId('archive-source').setAttribute('aria-label','封存週報，沿用當時分類');
   const diff = shareOnly ? null : compareWeek(next,data);
@@ -1017,14 +1017,14 @@ function selectionRows() {
 
 function renderReportSelection() {
   const count = reportSelection.size;
-  const {page:selectedHere, other, outside} = selectionCounts(reportSelection, pageRows, view.matching);
+  const {page:selectedHere, outside} = selectionCounts(reportSelection, pageRows, view.matching);
   const all = byId('select-page');
   all.disabled = Boolean(archiveRequest) || !pageRows.length;
   all.checked = pageRows.length > 0 && selectedHere === pageRows.length;
   all.indeterminate = selectedHere > 0 && !all.checked;
   const label = '已選 ' + count + ' 則';
-  const scope = '本頁 ' + selectedHere + ' · 其他頁 ' + other + ' · 條件外 ' + outside;
-  byId('report-selection').textContent = label + '　' + scope;
+  const summary = label + (outside ? ' · '+outside+' 則不在目前篩選內' : '');
+  byId('report-selection').textContent = summary;
   byId('changes-review').textContent = '檢視已選（' + count + '）';
   byId('changes-review').disabled = !count;
   byId('pane-context').textContent = count?'已選 '+count+' 則':'';
@@ -1035,7 +1035,8 @@ function renderReportSelection() {
 function renderSelectionDialog() {
   const items = selectionRows();
   const visible = items.filter(row => row.visible).length;
-  byId('selection-note').textContent = byId('report-selection').textContent + '。符合目前條件及搜尋共 ' + visible + ' 則。';
+  const {page,other,outside} = selectionCounts(reportSelection,pageRows,view.matching);
+  byId('selection-note').textContent = '已選 '+items.length+' 則：本頁 '+page+'、其他頁 '+other+'、條件外 '+outside+'。符合目前條件及搜尋共 '+visible+' 則。';
   syncExports();
   byId('selection-list').replaceChildren(...items.map(row => {
     const line = el('div','choice-line');
@@ -1433,15 +1434,17 @@ async function checkShared(force = false) {
   checking = true;
   lastCheck = Date.now();
   try {
-    if (!force && shared!==cachedShared && /^[a-f0-9]{64}$/.test(shared?.edition ?? '') && await deployedEdition()===shared.edition) {
+    const sameEdition = !force && /^[a-f0-9]{64}$/.test(shared?.edition ?? '') && await deployedEdition()===shared.edition;
+    if (refreshing || edition || shareOnly) return;
+    const confirmingCache = Boolean(shared && shared===cachedShared);
+    if (sameEdition && !confirmingCache) {
       showFreshness();
       if (!pendingUpdate) notice('');
       return;
     }
-    if (refreshing || edition || shareOnly) return;
-    const next = await loadSnapshot();
+    const next = sameEdition ? {...shared,stale:Date.now()-Date.parse(shared.checkedAt)>8*dayMs} : await loadSnapshot();
     if (refreshing) return;
-    const sameCached = shared===cachedShared && next.edition && next.edition===shared?.edition && next.checkedAt===shared.checkedAt;
+    const sameCached = confirmingCache && (sameEdition || next.edition && next.edition===shared.edition && next.checkedAt===shared.checkedAt);
     if (sameCached) {
       const usingShared = data===shared;
       cachedShared=undefined;
@@ -1511,13 +1514,9 @@ function extendDetail(report) {
 async function refreshNow() {
   const button=byId('refresh'), label=byId('refresh-label');
   if (refreshing || edition || shareOnly) return;
-  const wasArchived = Boolean(archive || archiveRequest);
   refreshing=true;
-  leaveArchive();
-  recalculated = wasArchived;
-  if (wasArchived && data) render(true);
+  syncExports();
   byId('period-open').disabled = true;
-  byId('apply-update').disabled = true;
   button.setAttribute('aria-disabled','true');
   label.textContent='更新中…';
   byId('refresh-action').dataset.state='pending';
@@ -1541,6 +1540,9 @@ async function refreshNow() {
     const {enrichEvidence}=await import('./evidence.mjs');
     const enriched=await enrichEvidence(result.report,fetch,{limit:8,budgetMs:12000});
     local = readSnapshot(enriched);
+    const wasArchived = Boolean(archive || archiveRequest || recalculated);
+    leaveArchive();
+    recalculated = wasArchived;
     extendDetail(local);
     if (pendingUpdate && !newerSnapshot(pendingUpdate,local)) {
       shared = pendingUpdate;
@@ -1561,7 +1563,7 @@ async function refreshNow() {
       newThisWeek&&(Boolean(state.range)||state.week!==currentWeek()));
     showChanges(priorRows, previousPeriod);
   } catch (error) {
-    refreshMessage('error',listingErrorMessage(error)+'。'+(data?'已保留上次成功資料，請稍後再試。':'請再按一次「立即更新」。'));
+    refreshMessage('error',listingErrorMessage(error)+'。'+(data?'已保留目前檢視與勾選，請稍後再試。':'請再按一次「立即更新」。'));
   } finally {
     refreshing=false;
     syncExports();
@@ -1665,7 +1667,7 @@ async function start(){
   window.addEventListener('focus',()=>checkShared());
   window.addEventListener('online',()=>checkShared(true));
   setInterval(()=>checkShared(),15*60000);
-  if (saved) void checkShared(true);
+  if (saved) void checkShared();
   document.addEventListener('visibilitychange', () => {
     checkShared();
     if (document.hidden || !data || edition || shareOnly) return;
