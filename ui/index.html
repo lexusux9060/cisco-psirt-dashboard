@@ -68,7 +68,7 @@
         <button id="leave-share" type="button" class="button">返回最新資料</button>
       </div>
       <p id="schedule-warning" class="warning" hidden role="status"><span id="schedule-message">共用週報待更新。可先在此瀏覽器查核。</span></p>
-      <p id="shared-cache-status" class="caption" hidden role="status">暫未能取得最新共用資料。可使用上次取得的資料，請留意「資料涵蓋至」。</p>
+      <p id="shared-cache-status" class="caption" hidden role="status">目前顯示上次取得的共用資料，請留意「資料涵蓋至」。</p>
       <div class="refresh-result" id="update-notice" hidden>
         <p id="update-text" role="status" aria-atomic="true"></p>
         <button class="button" type="button" id="apply-update">套用更新</button>
@@ -171,6 +171,7 @@
             </div>
             <div class="list-meta">
               <label class="select-page"><input type="checkbox" id="select-page">全選本頁</label>
+              <p id="selection-wait" hidden>封存核對完成後即可勾選與匯出。</p>
             </div>
             <div class="record-report-bar" id="selection-bar" hidden>
               <p id="report-selection" role="status"></p>

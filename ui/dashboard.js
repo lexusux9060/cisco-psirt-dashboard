@@ -161,7 +161,7 @@ function openShare(link) {
     }
     byId('search').value = state.query;
     pinnedStart = state.detail?.start ?? null;
-    if (link.archive) showArchive(link.archive);
+    if (link.archive) showArchive({...link.archive,selectionKey:link.archiveHash});
     else {
       edition = link.edition;
       reportSelection = new Map();
@@ -183,9 +183,9 @@ function archiveOptions() {
 
 function showArchive(next) {
   archive = next;
-  const week = next?.week ?? '';
-  if (!selections.has(week)) selections.set(week,new Map());
-  reportSelection = selections.get(week);
+  const key = next?.selectionKey ?? '';
+  if (!selections.has(key)) selections.set(key,new Map());
+  reportSelection = selections.get(key);
   byId('archive-info').hidden = !next;
   byId('archive-message').hidden = true;
   byId('refresh').disabled = Boolean(edition || shareOnly);
@@ -230,7 +230,7 @@ async function selectArchive(week) {
   syncExports();
   const message = byId('archive-message');
   message.hidden = false;
-  message.textContent = '正在核對封存週報，完成後即可匯出 PDF。';
+  message.textContent = '正在核對封存週報，完成後即可勾選與匯出。';
   try {
     const response = await fetch('./data/archives/'+week+'.json',{
       signal:AbortSignal.any([request.signal,AbortSignal.timeout(15000)]),cache:'no-cache'
@@ -247,7 +247,7 @@ async function selectArchive(week) {
     state.detail = null;
     pinnedStart = null;
     panePositions = {};
-    showArchive(next);
+    showArchive({...next,selectionKey:item.sha256});
     render(true);
   } catch {
     if (request.signal.aborted) return;
@@ -644,6 +644,7 @@ function init() {
     filterToggle.textContent = expanded ? '收合進階篩選' : '進階篩選';
   });
   byId('select-page').addEventListener('change', event => {
+    if (archiveRequest) return;
     for (const row of pageRows) {
       const key = row.id.toLowerCase();
       if (!event.target.checked) reportSelection.delete(key);
@@ -1018,7 +1019,7 @@ function renderReportSelection() {
   const count = reportSelection.size;
   const {page:selectedHere, other, outside} = selectionCounts(reportSelection, pageRows, view.matching);
   const all = byId('select-page');
-  all.disabled = !pageRows.length;
+  all.disabled = Boolean(archiveRequest) || !pageRows.length;
   all.checked = pageRows.length > 0 && selectedHere === pageRows.length;
   all.indeterminate = selectedHere > 0 && !all.checked;
   const label = '已選 ' + count + ' 則';
@@ -1137,9 +1138,11 @@ function createRecord(row, changedWeek = null) {
   const checkbox = el('input');
   const key = row.id.toLowerCase();
   checkbox.type = 'checkbox';
+  checkbox.disabled = Boolean(archiveRequest);
   checkbox.checked = reportSelection.has(key);
   checkbox.setAttribute('aria-label','勾選 ' + title);
   checkbox.addEventListener('change', () => {
+    if (archiveRequest) return;
     if (checkbox.checked) reportSelection.set(key, changedWeek === null ? {from:view.from,until:view.until}
       : {from:changedWeek,until:changedWeek + 7*dayMs});
     else reportSelection.delete(key);
@@ -1193,6 +1196,9 @@ function reportBasis() {
 
 function syncExports() {
   const busy = Boolean(archiveRequest || refreshing);
+  byId('selection-wait').hidden = !archiveRequest;
+  byId('select-page').disabled = Boolean(archiveRequest) || !pageRows.length;
+  for (const checkbox of document.querySelectorAll('.record-check input')) checkbox.disabled = Boolean(archiveRequest);
   byId('report-tools').disabled = busy || !view;
   byId('export-selected').disabled = busy;
   byId('export-all').disabled = busy;
@@ -1352,6 +1358,10 @@ async function latestForStartup() {
     if (saved) shared = cachedShared = {...saved,stale:true};
     if (local && !shared) local.stale = true;
   }
+  return startupSnapshot();
+}
+
+function startupSnapshot() {
   if (shared && local) {
     if (Date.parse(local.revisionCoveredThrough) <= Date.parse(shared.revisionCoveredThrough)) local = null;
     else {
@@ -1436,8 +1446,9 @@ async function checkShared(force = false) {
       const usingShared = data===shared;
       cachedShared=undefined;
       shared=next;
-      if (usingShared) displayReport(next);
-      else showFreshness();
+      // Same edition: confirm freshness without resetting the list, focus or preview.
+      if (usingShared) data=next;
+      showFreshness();
       if (!pendingUpdate) notice('');
       return;
     }
@@ -1601,8 +1612,14 @@ async function start(){
   });
   const hash = location.hash;
   const sharedLink = hash.startsWith('#view=');
+  const saved = !sharedLink && readStoredSnapshot(sharedCacheKey);
   let baseline;
-  const latest = latestForStartup().then(result=>{baseline=result;return result;});
+  if (saved) {
+    shared = cachedShared = {...saved,stale:true};
+    local = readStoredSnapshot(refreshCacheKey);
+    baseline = startupSnapshot();
+  }
+  const latest = saved ? null : latestForStartup().then(result=>{baseline=result;return result;});
   const link = sharedLink ? await import('./share.mjs').then(module=>module.restoreLink(hash)).catch(()=>null) : null;
   if (!link) await latest;
   if (baseline || link) {
@@ -1612,7 +1629,7 @@ async function start(){
     if (!link && !state.rolling && state.days===7 && archiveOptions().some(entry=>entry.week===state.week))void selectArchive(state.week);
     syncSourceControls();
     // A verified share renders even when the full latest snapshot is slow or unavailable.
-    if (shareOnly) void latest.then(resolved=>{
+    if (shareOnly && latest) void latest.then(resolved=>{
       if (resolved) {
         data=resolved;
         shareOnly=false;
@@ -1648,6 +1665,7 @@ async function start(){
   window.addEventListener('focus',()=>checkShared());
   window.addEventListener('online',()=>checkShared(true));
   setInterval(()=>checkShared(),15*60000);
+  if (saved) void checkShared(true);
   document.addEventListener('visibilitychange', () => {
     checkShared();
     if (document.hidden || !data || edition || shareOnly) return;

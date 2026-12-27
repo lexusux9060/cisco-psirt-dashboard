@@ -133,6 +133,15 @@ html:has(.has-selection) { scroll-padding-bottom:8rem; }
   .report-toolbar p { font-size:.8125rem; }
   .report-preview { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }
   .report-kpis, .report-products { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .report-dashboard-heading { border-bottom:0; margin-bottom:.35rem; padding-bottom:0; }
+  .report-dashboard-heading img { margin-bottom:.55rem; }
+  .report-dashboard-heading h2 { font-size:clamp(1.2rem,5.6vw,1.45rem); text-wrap:balance; }
+  .report-dashboard-heading p { font-weight:650; color:#153c62; }
+  .report-scope { display:flex; flex-direction:column; gap:.18rem; padding-bottom:.65rem; border-bottom:1px solid #d6e0e9; }
+  .report-cutoff, .report-basis { font-variant-numeric:tabular-nums; }
+  .report-scope-counts { display:flex; flex-wrap:wrap; gap:.35rem .5rem; margin-top:.65rem; }
+  .report-scope-counts span:not(.report-count-gap) { padding:.2rem .5rem; background:#edf3f8; border-radius:.25rem; font-variant-numeric:tabular-nums; }
+  .report-scope-counts .report-count-gap { display:none; }
 }
 @media (pointer: coarse) {
   .record-check { width: 2.75rem; min-height: 2.75rem; }
