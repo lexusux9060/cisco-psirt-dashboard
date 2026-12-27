@@ -25,6 +25,7 @@ const emailPanel = document.getElementById('report-email-panel');
 const attachmentStatus = document.getElementById('email-attachment-status');
 const emailStatus = document.getElementById('email-action-status');
 const emailSetup = document.getElementById('email-setup');
+const emailSave = document.getElementById('email-save-pdf');
 let emailMail = null, emailReport = null, attachmentBytes = null;
 let emailGeneration = 0, generatingEmail = false, requestId = null;
 
@@ -53,6 +54,7 @@ async function prepareEmail() {
   const generation = ++emailGeneration;
   generatingEmail = true;
   emailButton.disabled = true;
+  emailSave.disabled = false;
   emailButton.textContent = '處理中…';
   emailSetup.hidden = true;
   emailStatus.textContent = '';
@@ -63,7 +65,7 @@ async function prepareEmail() {
     const token = await connectOutlook();
     if (generation!==emailGeneration || !reportDialog.open || emailPanel.hidden) return;
     if (!attachmentBytes) {
-      attachmentStatus.textContent = '正在產生 PDF 附件…';
+      attachmentStatus.textContent = '正在準備 PDF 附件。首次需下載字型與 PDF 元件，請稍候。';
       const {generateDashboardPdf} = await import('./dashboard-pdf.mjs');
       const bytes = await generateDashboardPdf(emailReport);
       if (generation!==emailGeneration || !reportDialog.open || emailPanel.hidden) return;
@@ -71,6 +73,7 @@ async function prepareEmail() {
       attachmentBytes = bytes;
     }
     if (!requestId) requestId = crypto.randomUUID();
+    emailSave.disabled = true;
     attachmentStatus.textContent = '正在開啟 Outlook 新郵件並附加 PDF…';
     await openOutlook(token,makeEmailDraft(emailMail,attachmentBytes),requestId);
     if (generation!==emailGeneration || !reportDialog.open) return;
@@ -96,12 +99,13 @@ async function prepareEmail() {
     if (generation===emailGeneration) {
       generatingEmail = false;
       emailButton.disabled = false;
+      emailSave.disabled = false;
       emailButton.textContent = '以郵件分享';
     }
   }
 }
 emailButton.addEventListener('click',prepareEmail);
-document.getElementById('email-close').addEventListener('click',()=>{
+function closeEmailPanel() {
   setEmailPanel(false);
   if (generatingEmail) {
     emailGeneration++;
@@ -109,7 +113,14 @@ document.getElementById('email-close').addEventListener('click',()=>{
     emailButton.disabled = false;
     emailButton.textContent = '以郵件分享';
   }
+}
+document.getElementById('email-close').addEventListener('click',()=>{
+  closeEmailPanel();
   emailButton.focus();
+});
+emailSave.addEventListener('click',()=>{
+  closeEmailPanel();
+  saveButton.click();
 });
 
 reportDialog.addEventListener('close',()=>{

@@ -157,6 +157,14 @@ test('320px advanced filters open below always-available search and IME does not
     await search.dispatchEvent('compositionend');
     assert.equal(await page.locator('#record-count').textContent(),'明細命中 0／1 則');
     assert.equal(await page.locator('#total').textContent(),'1');
+    await search.fill('');
+    await page.locator('#records article input').first().check();
+    await search.fill('無符合');
+    assert.equal(await page.locator('#report-selection').textContent(),'已選 1 則 · 1 則不在目前篩選內');
+    await page.locator('#export-selected').click();
+    await page.locator('#selection-dialog[open]').waitFor();
+    assert.match(await page.locator('#selection-note').textContent(),/本頁 0、其他頁 0、條件外 1/);
+    assert.equal(await page.locator('#export-visible').isDisabled(),true);
   }finally{await browser.close();}
 });
 
@@ -190,6 +198,90 @@ test('background check skips a known edition but verifies the snapshot when meta
     assert.equal(snapshots,2);
     await cutoff(page,'2026-12-20 23:59:59');
   }finally{await browser.close();}
+});
+
+test('a failed manual refresh preserves the exact archive, filters, selection and PDF basis', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try {
+    const page=await browser.newPage();
+    await fixture(page);
+    let release, requested;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const request=new Promise(resolve=>{requested=resolve;});
+    await page.route('https://sec.cloudapps.cisco.com/**',async route=>{requested();await gate;await route.abort();});
+    try {
+      await page.goto(site);
+      await page.locator('#archive-info:visible').waitFor();
+      await page.locator('#search').fill('synthetic');
+      await page.locator('#records article input').first().check();
+      const read=()=>page.evaluate(()=>({
+        archive:!document.getElementById('archive-info').hidden,
+        cutoff:document.getElementById('coverage-through').textContent,
+        period:document.getElementById('period').textContent,
+        search:document.getElementById('search').value,
+        rows:[...document.querySelectorAll('#records article')].map(record=>[record.querySelector('a').href,record.querySelector('input').checked])
+      }));
+      const before=await read();
+      await page.locator('#refresh').click();
+      await request;
+      const during=await read();
+      release();
+      await page.locator('#refresh-result[data-state="error"]').waitFor({timeout:18000});
+      assert.deepEqual(during,before);
+      assert.deepEqual(await read(),before);
+      await page.locator('#report-tools').click();
+      await page.locator('#report-content').getByText('資料版本：發布時封存',{exact:true}).waitFor();
+      assert.ok((await page.locator('#report-content').textContent()).includes(before.cutoff));
+    } finally { release(); }
+  } finally { await browser.close(); }
+});
+
+test('warm startup skips the listing when the manifest confirms the cached edition', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try {
+    const page=await browser.newPage();
+    await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info:visible').waitFor();
+    let listing=0, manifests=0;
+    await page.route('**/data/advisories.json',route=>{
+      listing++;
+      return route.fulfill({json:{...shared,archives:[entry]}});
+    });
+    await page.route('**/version.json',route=>{manifests++;return route.fulfill({json:{edition:editionId}});});
+    await page.reload();
+    await page.locator('#archive-info:visible').waitFor();
+    await page.waitForLoadState('networkidle');
+    assert.deepEqual({listing,manifests},{listing:0,manifests:1});
+    assert.equal(await page.locator('#shared-cache-status').isVisible(),false);
+    assert.equal(await page.locator('#update-notice').isVisible(),false);
+  } finally { await browser.close(); }
+});
+
+test('attachment preparation offers a local PDF exit without opening a draft', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try {
+    const page=await browser.newPage({viewport:{width:320,height:720}});
+    await fixture(page);
+    await page.route('**/outlook-client.mjs',route=>route.fulfill({contentType:'text/javascript',body:`
+      export const connectOutlook=async()=>"fixture";
+      export async function openOutlook(){window.draftOpened=true;}
+    `}));
+    await page.route('**/dashboard-pdf.mjs',route=>route.fulfill({contentType:'text/javascript',body:`
+      export async function generateDashboardPdf(){await new Promise(resolve=>{window.finishAttachment=resolve;});return new TextEncoder().encode("%PDF-1.4 synthetic");}
+    `}));
+    await page.goto(site);
+    await page.locator('#report-tools:enabled').click();
+    await page.locator('#email-report').click();
+    await page.waitForFunction(()=>typeof window.finishAttachment==='function');
+    assert.match(await page.locator('#email-attachment-status').textContent(),/首次.*稍候/);
+    await page.locator('#email-save-pdf').click();
+    await page.evaluate(()=>window.finishAttachment());
+    assert.match(await page.locator('#report-print').textContent(),/Cisco PSIRT 儀表板報告/);
+    assert.equal(await page.evaluate(()=>window.draftOpened),undefined);
+    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'save-report');
+  } finally { await browser.close(); }
 });
 
 test('a slow reopen shows the stored snapshot before the response; a newer snapshot requires Apply', {skip:!process.env.PSIRT_CHROME},async()=>{
