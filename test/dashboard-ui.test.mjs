@@ -89,11 +89,13 @@ test('an in-flight archive blocks both exports and a failed archive explicitly l
     await page.route(`**/data/archives/${entry.week}.json`,async route=>{await gate;await route.fulfill({status:503});});
     await page.goto(site);
     await page.locator('#archive-message').filter({hasText:'正在核對'}).waitFor();
-    await page.locator('#records article input').first().check();
-    const blocked=[await page.locator('#report-tools').isDisabled(),await page.locator('#export-selected').isDisabled()];
+    const pick=page.locator('#records article input').first();
+    const blocked=await Promise.all([pick,page.locator('#select-page'),page.locator('#report-tools'),page.locator('#export-selected')].map(control=>control.isDisabled()));
     release();
-    assert.deepEqual(blocked,[true,true]);
+    assert.deepEqual(blocked,[true,true,true,true]);
     await page.locator('#archive-message').filter({hasText:'最新資料重算'}).waitFor();
+    await pick.check();
+    assert.match(await page.locator('#report-selection').textContent(),/已選 1 則/);
     await page.locator('#report-tools').click();
     await page.locator('#report-content').getByText('資料版本：依最新資料重算',{exact:true}).waitFor();
     await page.locator('#save-report').click();
@@ -187,6 +189,122 @@ test('background check skips a known edition but verifies the snapshot when meta
     await page.locator('#update-notice:visible').waitFor();
     assert.equal(snapshots,2);
     await cutoff(page,'2026-12-20 23:59:59');
+  }finally{await browser.close();}
+});
+
+test('a slow reopen shows the stored snapshot before the response; a newer snapshot requires Apply', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    page.setDefaultTimeout(4000);
+    await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info:visible').waitFor();
+    const next={...local,edition:'b'.repeat(64),archives:[entry],rows:[row,{...row,id:'cisco-sa-cached-new-efgh5678',title:'New shared advisory',published:'2026-12-24T01:00:00.000Z',modified:'2026-12-24T01:00:00.000Z'}]};
+    let release, requested;
+    const gate=new Promise(resolve=>{release=resolve;});
+    const request=new Promise(resolve=>{requested=resolve;});
+    await page.route('**/data/advisories.json',async route=>{requested();await gate;await route.fulfill({json:next}).catch(()=>{});});
+    try {
+      await page.reload({waitUntil:'domcontentloaded'});
+      await request;
+      await page.locator('#shared-cache-status:visible').waitFor();
+      await page.locator('[data-range="14"]').click();
+      await cutoff(page,'2026-12-24 10:20:17');
+      await page.locator('#records article input').first().check();
+      await page.locator('#report-tools').click();
+      await page.locator('#report-content').getByText(/資料涵蓋至 2026-12-24 10:20:17/).waitFor();
+      release();
+      await page.locator('#update-notice:visible').waitFor();
+      await cutoff(page,'2026-12-24 10:20:17');
+      assert.equal(await page.locator('#total').textContent(),'1');
+      await page.keyboard.press('Escape');
+      assert.ok(await page.locator('#records article input').first().isChecked());
+      await page.locator('#apply-update').click();
+      await cutoff(page,'2026-12-24 11:54:04');
+      assert.equal(await page.locator('#total').textContent(),'2');
+      assert.match(await page.locator('#report-selection').textContent(),/已選 1 則/);
+      assert.equal(await page.locator('#shared-cache-status').isVisible(),false);
+    } finally { release(); }
+  }finally{await browser.close();}
+});
+
+test('confirming the same cached edition preserves the current row and keyboard focus', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    page.setDefaultTimeout(4000);
+    await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info:visible').waitFor();
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    await page.route('**/data/advisories.json',async route=>{await gate;await route.fulfill({json:{...shared,archives:[entry]}}).catch(()=>{});});
+    try {
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.locator('#shared-cache-status:visible').waitFor();
+      await page.locator('[data-range="14"]').click();
+      const selection=page.locator('#records article input').first();
+      await selection.check();
+      await selection.focus();
+      release();
+      await page.locator('#shared-cache-status').waitFor({state:'hidden'});
+      assert.ok(await selection.isChecked());
+      assert.ok(await selection.evaluate(input=>document.activeElement===input));
+      assert.equal(await page.locator('#update-notice').isVisible(),false);
+    } finally { release(); }
+  }finally{await browser.close();}
+});
+
+test('archive confirmation unlocks selection and retains prior choices only on the same archive', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({reducedMotion:'reduce'});
+    page.setDefaultTimeout(4000);
+    await fixture(page);
+    let release;
+    const gate=new Promise(resolve=>{release=resolve;});
+    await page.route(`**/data/archives/${entry.week}.json`,async route=>{await gate;await route.fulfill({json:archive}).catch(()=>{});});
+    try {
+      await page.goto(site);
+      await page.locator('#selection-wait:visible').waitFor();
+      assert.equal(await page.locator('#records article input').first().isDisabled(),true);
+      release();
+      await page.locator('#archive-info:visible').waitFor();
+      const pick=page.locator('#records article input').first();
+      await pick.check();
+      await page.locator('[data-range="14"]').click();
+      assert.equal(await pick.isChecked(),false);
+      await page.locator('#period-open').click();
+      await page.locator('#period-recent').click();
+      await page.locator('#archive-info:visible').waitFor();
+      assert.equal(await pick.isChecked(),true);
+    } finally { release(); }
+  }finally{await browser.close();}
+});
+
+test('narrow preview groups scope and returns keyboard focus after printing without changing print text', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+    await fixture(page);
+    await page.goto(site);
+    await page.locator('#archive-info:visible').waitFor();
+    await page.locator('#report-tools').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('#report-preview[open]').waitFor();
+    const counts=page.locator('#report-content .report-scope-counts');
+    assert.equal(await counts.locator('span:not(.report-count-gap)').count(),3);
+    assert.match(await page.locator('#report-content .report-scope').innerText(),/資料版本：發布時封存/);
+    await page.locator('#save-report').focus();
+    await page.keyboard.press('Enter');
+    const paper=page.locator('#report-print');
+    assert.equal(await paper.textContent(),await page.locator('#report-content').textContent());
+    assert.match(await paper.textContent(),/全級別 1 則　符合篩選 1 則公告　明細顯示 1 則/);
+    await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'save-report');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'report-tools');
   }finally{await browser.close();}
 });
 

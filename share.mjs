@@ -86,5 +86,5 @@ export async function restoreLink(hash, entries) {
     if (!bin) invalid();
     filters.detail = {start:bin.start,end:bin.end};
   }
-  return {archive,edition,filters};
+  return {archive,edition,filters,...(archive?{archiveHash:p.archive}:{})};
 }

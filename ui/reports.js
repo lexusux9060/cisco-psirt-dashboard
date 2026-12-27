@@ -194,6 +194,8 @@ saveButton.addEventListener('click',()=>{
     printSurface.replaceChildren();
     document.title = priorTitle;
     if (!reportDialog.open) reportDialog.showModal();
+    // Printing temporarily closes the preview; resume at the action used to print.
+    saveButton.focus({preventScroll:true});
   };
   window.addEventListener('afterprint',cleanup,{once:true});
   try {
@@ -239,14 +241,21 @@ function impactChart(impact) {
 
 export function openDashboardReport(report) {
   beginReport('Cisco PSIRT 儀表板報告', report.period);
+  previewTitle.textContent = 'PDF 預覽';
+  reportContent.querySelector('.report-heading').classList.add('report-dashboard-heading');
   if (report.rows.length <= 5) reportContent.classList.add('compact-overview');
   const settings = '篩選 ' + report.filters.join(' · ');
-  reportContent.append(node('p',settings,'report-muted'));
-  if (report.coverageThrough) reportContent.append(node('p',report.coverageThrough,'report-muted'));
-  if (report.dataBasis) reportContent.append(node('p','資料版本：'+report.dataBasis,'report-muted'));
-  if (report.coverageLimited) reportContent.append(node('p','僅統計已收錄公告，未確認不代表 0 則。','report-muted'));
-  reportContent.append(node('p','全級別 ' + report.allCount + ' 則　符合篩選 ' + report.total +
-    '　明細顯示 ' + report.detailCount + ' 則','report-muted'));
+  const scope = node('div',undefined,'report-scope');
+  scope.append(node('p',settings,'report-muted'));
+  if (report.coverageThrough) scope.append(node('p',report.coverageThrough,'report-muted report-cutoff'));
+  if (report.dataBasis) scope.append(node('p','資料版本：'+report.dataBasis,'report-muted report-basis'));
+  if (report.coverageLimited) scope.append(node('p','僅統計已收錄公告，未確認不代表 0 則。','report-muted'));
+  const counts = node('p',undefined,'report-muted report-scope-counts');
+  for (const label of ['全級別 '+report.allCount+' 則','符合篩選 '+report.total,'明細顯示 '+report.detailCount+' 則']) {
+    if (counts.firstChild) counts.append(node('span','　','report-count-gap'));
+    counts.append(node('span',label));
+  }
+  reportContent.append(scope,counts);
   const metrics = node('div',undefined,'report-kpis');
   for (const entry of report.impact) {
     const card = node('div');
