@@ -1,0 +1,1 @@
+{"schema":1,"id":"cisco-sa-apic-dos-rNus8EFw","revision":"2026-02-25T16:00:00.000Z","dictionary":[[["ACI"],"6.1(1f)",false,""],[["ACI"],"6.1(2f)",false,""],[["ACI"],"6.1(2g)",false,""],[["ACI"],"6.1(3f)",false,""],[["ACI"],"6.1(3g)",false,""]],"vulnerabilities":[{"cve":"CVE-2026-20107","statuses":{"known_affected":[0,1,2,3,4]}}]}
