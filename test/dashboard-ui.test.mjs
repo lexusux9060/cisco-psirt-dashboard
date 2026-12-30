@@ -479,6 +479,34 @@ test('one-click dashboard preview and device buttons use the exact snapshot and 
   }finally{await browser.close();}
 });
 
+test('labelled date filters reach a year back on mobile without reporting unverified history as zero', {skip:!process.env.PSIRT_CHROME},async()=>{
+  const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME});
+  try{
+    const page=await browser.newPage({viewport:{width:320,height:720},isMobile:true,hasTouch:true,timezoneId:'America/Los_Angeles'});
+    page.setDefaultTimeout(6500);
+    await fixture(page);
+    await page.goto(site);
+    await page.getByRole('group',{name:'篩選天數',exact:true}).getByRole('button',{name:'近 30 天'}).click();
+    await page.getByRole('button',{name:'選擇日期區間'}).click();
+    const jump=page.getByLabel('跳至年月');
+    await jump.focus();
+    await jump.selectOption('2025-12');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'period-jump');
+    await page.locator('[data-day="2025-12-24"]').click();
+    await jump.selectOption('2026-01');
+    await page.locator('[data-day="2026-01-03"]').click();
+    await page.locator('#period-apply').click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'period-open');
+    assert.match(await page.locator('#period').textContent(),/^2025-12-24 至 2026-01-03/);
+    assert.equal(await page.locator('#total').textContent(),'—');
+    assert.match(await page.locator('#coverage-through').innerText(),/此期間早於已查核範圍/);
+    await page.locator('#report-tools').click();
+    await page.locator('#report-preview:modal').waitFor();
+    assert.match(await page.locator('#report-content').textContent(),/2025-12-24 至 2026-01-03.*僅統計已收錄公告/s);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  }finally{await browser.close();}
+});
+
 test('calendar spans months, reopens exact archives, and search and filter chips keep their scope and focus', {skip:!process.env.PSIRT_CHROME},async()=>{
   const browser=await chromium.launch({executablePath:process.env.PSIRT_CHROME,headless:true});
   try{

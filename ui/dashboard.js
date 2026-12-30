@@ -1,7 +1,7 @@
 import {compareWeek, isWeek, newerSnapshot, verifyArchive} from './archives.mjs';
 import { PRODUCTS as products, SIR as severities, canonicalProducts, advisoryUrl } from './catalog.mjs';
 import { advisoryActivityInRange, fetchCiscoListing, fetchCiscoProductDetails, mergeCiscoListing, readSnapshot, listingErrorMessage } from './cisco-listing.mjs';
-import { calendarPeriod, calendarWeek, trendBins, dailyTrend, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart, withDetails, updateTrendHits } from './summary.mjs';
+import { calendarPeriod, calendarWeek, trendBins, dailyTrend, refreshChanges, selectionCounts, dayMs, displayCount, inPeriod, isoStart, localKey, sortedRecords, summarize, updatePending, sharedUpdateState, weekStart, yearHistoryStart, withDetails, updateTrendHits } from './summary.mjs';
 import { initPeriodPicker } from './period-picker.js';
 
 
@@ -296,10 +296,9 @@ let calendarWeekNow;
 
 function calendarContext(){
   const archives=archiveOptions().map(entry=>entry.week);
-  const min=[data.coverageStart,...archives].sort()[0];
-  // On a rare fast/slow device clock, keep the bounds ordered.
-  const today=localKey(Date.now());
-  return {min:min<today?min:today,max:today,archives,start:localKey(view.from),end:localKey(view.until-1)};
+  const now=Date.now(), today=localKey(now);
+  const min=[yearHistoryStart(now),data.coverageStart,...archives].sort()[0];
+  return {min,max:today,archives,start:localKey(view.from),end:localKey(view.until-1)};
 }
 
 function normalizePeriod(){
@@ -798,6 +797,7 @@ function periodLabel() {
 }
 
 function coverageLabel(snapshot) {
+  if (view.until<=isoStart(snapshot.coverageStart)) return '此期間早於已查核範圍（'+snapshot.coverageStart+' 起，台灣時間）';
   // until is exclusive; the source watermarks can limit publication and revisions independently.
   const cutoff = Math.min(view.until-1, Date.parse(snapshot.coveredThrough), Date.parse(snapshot.revisionCoveredThrough));
   return '資料涵蓋至 ' + coverageFmt.format(cutoff) + '（台灣時間）';
@@ -830,6 +830,13 @@ function render(quiet = false) {
     el('span','wide-label',' · 台灣時間'),document.createTextNode(unknown ? ' · '+unknown+' 則評級待確認' : ''));
   byId('period').setAttribute('aria-label',byId('period').textContent);
   byId('coverage-through').textContent = coverageLabel(snapshot);
+  const publicationStart = isoStart(snapshot.coverageStart);
+  const history = view.until<=publicationStart ? '' : view.from<publicationStart
+    ? '部分日期早於已查核範圍（'+snapshot.coverageStart+' 起）。'
+    : view.from<isoStart(snapshot.revisionCoverageStart)
+      ? snapshot.revisionCoverageStart+' 以前的歷史修訂可能不完整；僅統計已收錄公告。' : '';
+  byId('period-coverage').textContent = history;
+  byId('period-coverage').hidden = !history;
   byId('mix-description').textContent = '目前產品與變更條件，含所有級別。';
   byId('base-label').textContent = state.product || state.change ? '條件內全級別' : '期間全級別';
   updateNumber(byId('grade-scope'),displayCount(allCount,complete));

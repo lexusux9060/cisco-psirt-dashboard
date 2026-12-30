@@ -12,6 +12,8 @@ export const weekStart = (time) => {
 };
 export const localKey = (time) => dateKey(time + taipeiOffset);
 export const isoStart = (key) => Date.parse(key + 'T00:00:00+08:00');
+// Covers a full year even across February 29 (Taipei has no DST).
+export const yearHistoryStart = now => localKey(now - 366 * dayMs);
 export const dailyTrend = days => days <= 14;
 
 export function calendarPeriod(range) {

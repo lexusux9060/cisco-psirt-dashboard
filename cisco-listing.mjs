@@ -1,4 +1,4 @@
-import { SIR, advisorySources, advisoryUrl, canonicalProducts, ciscoTimeoutMs, matchesRevision, tagsFor, toAdvisory } from './catalog.mjs';
+import { SIR, advisorySources, advisoryUrl, isAdvisoryId, canonicalProducts, ciscoTimeoutMs, matchesRevision, tagsFor, toAdvisory } from './catalog.mjs';
 
 const CISCO_LISTING = 'https://sec.cloudapps.cisco.com/security/center/publicationService.x';
 const LISTING_PAGE_SIZE = 100;
@@ -16,7 +16,7 @@ export function readListingRow(item) {
   const first = Date.parse(item?.firstPublished);
   const last = Date.parse(item?.lastPublished);
   const impact = SIR.find(value => value.toLowerCase() === String(item?.severity ?? '').trim().toLowerCase()) ?? null;
-  if (!/^cisco-sa-[a-z\d.-]+$/i.test(id) || !title || !Number.isFinite(first) || !Number.isFinite(last) || first > last) {
+  if (!isAdvisoryId(id) || !title || !Number.isFinite(first) || !Number.isFinite(last) || first > last) {
     throw new CiscoListingError('validation','Unexpected Cisco publication metadata');
   }
   return {
@@ -74,7 +74,7 @@ export async function fetchCiscoListing(report, fetcher = fetch, {
 
 export function listingCutoff(report,now=Date.now()) {
   const previousRevisionCheck = Date.parse(report.revisionCoveredThrough);
-  const backfill = report.revisionCoverageStart !== report.coverageStart || !Number.isFinite(previousRevisionCheck);
+  const backfill = Boolean(report.backfillPending || !report.revisionCoverageStart || !Number.isFinite(previousRevisionCheck));
   const checkpoint = Math.min(now, previousRevisionCheck);
   const cutoff = backfill
     ? Date.parse(report.coverageStart + 'T00:00:00+08:00')
@@ -263,7 +263,7 @@ export function readSnapshot(report, {archive = false} = {}) {
           (e.articleNote!=null&&typeof e.articleNote!=='string') ||
           ['fixPlan','cvssByCve','productScopes'].some(key=>e[key]!=null&&!Array.isArray(e[key])) ||
           ['osProducts','explicitExcluded','conditionalProducts','relatedAdvisories','sourceAdditions'].some(key=>e[key]!=null&&!isList(e[key])) ||
-          (e.relatedAdvisories??[]).some(id=>!/^cisco-sa-[a-z\d.-]+$/i.test(id))) throw new Error('Invalid advisory evidence');
+          (e.relatedAdvisories??[]).some(id=>!isAdvisoryId(id))) throw new Error('Invalid advisory evidence');
     }
     if (typeof row?.id !== 'string' || typeof row.title !== 'string' || !row.title.trim() ||
         !isTime(row.published) || !isTime(modified) || Date.parse(modified) < Date.parse(row.published) ||
@@ -342,7 +342,8 @@ export function mergeCiscoListing(report, listing, productsById = new Map()) {
     added, revised,
     report: {
       ...report,
-      revisionCoverageStart: listing.cutoff <= start ? report.coverageStart : report.revisionCoverageStart,
+      // The listing carries first/last publication, not every historical revision.
+      revisionCoverageStart: report.revisionCoverageStart ?? (listing.cutoff <= start ? report.coverageStart : null),
       revisionCoveredThrough: new Date(Math.max(checkedAt, Date.parse(report.revisionCoveredThrough) || 0)).toISOString(),
       checkedAt: reportCheckedAt,
       sourceCheckedAt: reportCheckedAt,
