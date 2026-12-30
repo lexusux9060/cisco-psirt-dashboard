@@ -1,0 +1,1 @@
+{"schema":1,"id":"cisco-sa-ssm-cli-execution-cHUcWuNr","revision":"2026-04-01T16:00:00.000Z","dictionary":[[["SSM On-Prem"],"9-202502",false,""],[["SSM On-Prem"],"9-202504",false,""],[["SSM On-Prem"],"9-202507",false,""],[["SSM On-Prem"],"9-202510",false,""]],"vulnerabilities":[{"cve":"CVE-2026-20160","statuses":{"known_affected":[0,1,2,3]}}]}
