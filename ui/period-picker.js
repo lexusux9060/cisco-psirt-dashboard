@@ -12,14 +12,16 @@ function shiftMonth(day,delta){
 
 export function initPeriodPicker(getContext, apply){
   const dialog=byId('period-dialog'),open=byId('period-open'),grid=byId('period-days');
-  const previous=byId('period-prev'),next=byId('period-next');
+  const previous=byId('period-prev'),next=byId('period-next'),jump=byId('period-jump');
   let min,max,month,cursor,start,end,awaitingEnd,archives;
   const clamp=(value,lower=min,upper=max)=>Math.min(upper,Math.max(lower,value));
   const currentRange=()=>({start:localKey(start),end:localKey(end)});
   const focusDay=()=>grid.querySelector('[tabindex="0"]')?.focus({preventScroll:true});
 
   function render(focus=false){
-    byId('period-month').textContent=monthLabel.format(month);
+    const monthText=monthLabel.format(month);
+    if(byId('period-month').textContent!==monthText)byId('period-month').textContent=monthText;
+    jump.value=localKey(month).slice(0,7);
     previous.disabled=month<=monthOf(min);
     next.disabled=month>=monthOf(max);
     const stop=shiftMonth(month,1), first=weekStart(month);
@@ -54,8 +56,8 @@ export function initPeriodPicker(getContext, apply){
     if(focus)focusDay();
   }
 
-  function navigate(delta){
-    month=shiftMonth(month,delta);
+  function showMonth(target){
+    month=target;
     cursor=clamp(month);
     render();
     if(document.activeElement===document.body||document.activeElement?.disabled) focusDay();
@@ -74,14 +76,20 @@ export function initPeriodPicker(getContext, apply){
   open.addEventListener('click',()=>{
     const context=getContext();
     min=isoStart(context.min);max=isoStart(context.max);archives=new Set(context.archives);
+    const options=[];
+    for(let first=monthOf(max);first>=monthOf(min);first=shiftMonth(first,-1)){
+      options.push(new Option(monthLabel.format(first),localKey(first).slice(0,7)));
+    }
+    jump.replaceChildren(...options);
     start=clamp(isoStart(context.start));end=clamp(isoStart(context.end));
     cursor=end;month=monthOf(cursor);awaitingEnd=false;
     render();
     dialog.showModal();
     focusDay();
   });
-  previous.addEventListener('click',()=>navigate(-1));
-  next.addEventListener('click',()=>navigate(1));
+  previous.addEventListener('click',()=>showMonth(shiftMonth(month,-1)));
+  next.addEventListener('click',()=>showMonth(shiftMonth(month,1)));
+  jump.addEventListener('change',()=>showMonth(isoStart(jump.value+'-01')));
   grid.addEventListener('click',event=>{
     const button=event.target.closest('button[data-day]');
     if(button&&!button.disabled)selectDay(isoStart(button.dataset.day));

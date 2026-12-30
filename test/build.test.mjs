@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readSnapshot } from '../cisco-listing.mjs';
+import { dayMs, localKey } from '../summary.mjs';
 import { parseInventory } from '../devices.mjs';
 import { chromium } from 'playwright-core';
 
@@ -24,8 +25,11 @@ test('offline Pages build verifies the release without changing the input checko
   const saved = await readFile(join(temp, 'data/advisories.json'), 'utf8');
   const report = readSnapshot(JSON.parse(saved));
   const [first] = report.rows;
+  const historicalDate = new Date(Date.now()-340*dayMs).toISOString();
+  const historicalId = 'cisco-sa-iosxe_infodis-fixture1';
   const listing = [{identifier:first.id, title:first.title, severity:first.impact,
-    firstPublished:first.published, lastPublished:first.modified, cve:first.cves.join(','), totalCount:1}];
+    firstPublished:first.published, lastPublished:first.modified, cve:first.cves.join(','), totalCount:2},
+    {identifier:historicalId,title:'Cisco synthetic backfill advisory',severity:'High',firstPublished:historicalDate,lastPublished:historicalDate}];
   const respond = async url => url.includes('publicationService.x')
     ? Response.json(listing) : new Response(null, {status:503});
   const dependencies = new URL('../node_modules/',import.meta.url);
@@ -62,7 +66,10 @@ test('offline Pages build verifies the release without changing the input checko
   ]);
   assert.equal(manifest.assetHashes[exampleName],createHash('sha256').update(example).digest('hex'));
   for(const [name,hash] of Object.entries(manifest.assetHashes))assert.equal(createHash('sha256').update(await readFile(join(temp,'dist/pages',name))).digest('hex'),hash);
-  assert.equal(outputReport.rows.length, report.rows.length);
+  assert.equal(outputReport.rows.length, report.rows.length+1);
+  assert.ok(outputReport.rows.some(row=>row.id===historicalId));
+  assert.ok(outputReport.coverageStart<=localKey(Date.now()-366*dayMs));
+  assert.equal(outputReport.revisionCoverageStart,report.revisionCoverageStart);
   assert.ok(outputReport.archives.length >= 1);
   for (const entry of outputReport.archives) {
     const archive = await output('data/archives/' + entry.week + '.json');
@@ -75,7 +82,9 @@ test('offline Pages build verifies the release without changing the input checko
   assert.equal(JSON.parse(edition).archives,undefined);
   const firstIndex = outputReport.archives;
   await buildPages(respond,{},dependencies);
-  assert.deepEqual(JSON.parse(await output('data/advisories.json')).archives, firstIndex);
+  const rebuilt=JSON.parse(await output('data/advisories.json'));
+  assert.deepEqual(rebuilt.archives, firstIndex);
+  assert.equal(rebuilt.revisionCoverageStart,report.revisionCoverageStart);
   assert.equal(await output(editionPath),edition);
   if (process.env.PSIRT_CHROME) await verifyHome(temp, process.env.PSIRT_CHROME);
 });

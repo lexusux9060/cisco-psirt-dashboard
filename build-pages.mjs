@@ -10,6 +10,7 @@ import {evidenceCounts} from './risk.mjs';
 import {openVulnListing,compareListingSources} from './openvuln.mjs';
 import {deviceIndexPath,validateDeviceIndex} from './devices.mjs';
 import {reconcileListing} from './health.mjs';
+import {yearHistoryStart} from './summary.mjs';
 const file = path=>new URL(path,import.meta.url);
 const read = path=>readFile(file(path),'utf8');
 const snapshotPath = 'data/advisories.json';
@@ -99,11 +100,14 @@ export async function buildPages(fetcher = fetch, retryOptions = {}, dependencyR
   const script = bootstrap.replace(/\r\n?/g, '\n');
   const hash = createHash('sha256').update(script).digest('base64');
   const html = page.replace('BOOTSTRAP_HASH', hash).replace('<!-- theme-bootstrap -->', '<script>'+script+'</script>');
-  const previous = JSON.parse(await read(snapshotPath).catch(error=>{
+  const saved = JSON.parse(await read(snapshotPath).catch(error=>{
     if (error.code !== 'ENOENT') throw error;
     return read('seed.json');
   }));
-  const startedAt = new Date().toISOString();
+  const now = Date.now(), historyStart = yearHistoryStart(now);
+  const previous = {...saved, coverageStart:historyStart<saved.coverageStart?historyStart:saved.coverageStart,
+    revisionCoverageStart:saved.revisionCoverageStart ?? saved.coverageStart};
+  const startedAt = new Date(now).toISOString();
   const retries = [];
   const credentials={id:process.env.CISCO_CLIENT_ID,secret:process.env.CISCO_CLIENT_SECRET};
   let listing,second={state:'not-configured'};

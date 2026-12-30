@@ -79,16 +79,20 @@
         <button class="button link-button" type="button" id="show-current" hidden>查看本週</button>
       </div>
       <div class="filters" id="filters" role="group" aria-label="公告篩選" inert>
-        <div class="liquid-tabs range-buttons" id="liquid-ranges" role="group" aria-label="快速時間範圍，截至最新查核日期">
-          <span class="liquid-indicator" aria-hidden="true"><span></span></span>
-          <button type="button" data-range="7" aria-label="近 7 天" aria-pressed="false" aria-controls="dashboard">7 天</button>
-          <button type="button" data-range="14" aria-label="近 14 天" aria-pressed="false" aria-controls="dashboard">14 天</button>
-          <button type="button" data-range="30" aria-label="近 30 天" aria-pressed="false" aria-controls="dashboard">30 天</button>
-          <button type="button" data-range="90" aria-label="近 90 天" aria-pressed="false" aria-controls="dashboard">90 天</button>
-        </div>
+        <fieldset class="range-field" aria-describedby="range-anchor">
+          <legend>篩選天數</legend>
+          <span class="sr" id="range-anchor">截至最新查核日期</span>
+          <div class="liquid-tabs range-buttons" id="liquid-ranges">
+            <span class="liquid-indicator" aria-hidden="true"><span></span></span>
+            <button type="button" data-range="7" aria-label="近 7 天" aria-pressed="false" aria-controls="dashboard">7 天</button>
+            <button type="button" data-range="14" aria-label="近 14 天" aria-pressed="false" aria-controls="dashboard">14 天</button>
+            <button type="button" data-range="30" aria-label="近 30 天" aria-pressed="false" aria-controls="dashboard">30 天</button>
+            <button type="button" data-range="90" aria-label="近 90 天" aria-pressed="false" aria-controls="dashboard">90 天</button>
+          </div>
+        </fieldset>
         <button type="button" id="period-open" class="button week period-open" disabled aria-haspopup="dialog" aria-controls="period-dialog">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>
-          <span>選擇日期</span>
+          <span>選擇日期區間</span>
         </button>
         <button type="button" id="filter-toggle" class="button link-button" aria-expanded="false" aria-controls="more-filters">進階篩選</button>
         <div id="more-filters">
@@ -116,7 +120,7 @@
       </div>
       <div id="dashboard" hidden>
         <section class="scope" aria-label="統計範圍">
-          <div class="period-line"><h2 id="period"></h2>
+          <div class="period-line"><span class="period-label">統計期間</span><h2 id="period"></h2>
           <div id="archive-info" hidden>
             <div class="archive-heading">
               <strong id="archive-source" title="依當時封存的資料與產品分類">封存</strong>
@@ -126,6 +130,7 @@
 
           </div></div>
           <p id="coverage-through" class="caption"></p>
+          <p id="period-coverage" class="caption" hidden></p>
           <p id="archive-message" role="status" class="caption" hidden></p>
           <div class="scope-flow" id="scope-flow">
             <div><span id="base-label">全級別</span><strong id="grade-scope"></strong></div>
@@ -233,14 +238,15 @@
       <h2 id="period-title">選擇日期區段</h2>
       <form method="dialog"><button class="button link-button" type="submit">取消</button></form>
     </header>
-    <p class="caption" id="period-help">選取起日與迄日，首尾皆包含（台灣時間）。標有圓點的一整週可讀取封存週報。</p>
+    <p class="caption" id="period-help">選起訖日，首尾皆包含（台灣時間）。圓點表示該週有封存。</p>
     <div class="period-shortcuts" role="group" aria-label="週報捷徑">
       <button class="button" type="button" id="period-current">本週至今</button>
       <button class="button" type="button" id="period-recent">最近完整週</button>
     </div>
     <div class="period-nav">
       <button class="button" type="button" id="period-prev" aria-label="上個月"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg></button>
-      <h3 id="period-month" aria-live="polite"></h3>
+      <label class="period-jump"><span>跳至年月</span><select id="period-jump"></select></label>
+      <h3 class="sr" id="period-month" aria-live="polite"></h3>
       <button class="button" type="button" id="period-next" aria-label="下個月"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 5 7 7-7 7"/></svg></button>
     </div>
     <table class="period-calendar" aria-labelledby="period-month">

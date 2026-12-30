@@ -57,8 +57,9 @@ export function tagsFor(text) {
   const normalized = normalizeProductText(text);
   return productRules.filter(([, rule]) => rule.test(normalized)).map(([label]) => label);
 }
+export const isAdvisoryId = id => typeof id==='string' && /^cisco-sa-[a-z\d_.-]+$/i.test(id);
 export function advisoryUrl(id) {
-  if(!/^cisco-sa-[a-z\d.-]+$/i.test(id))throw new Error('Invalid advisory ID');
+  if(!isAdvisoryId(id))throw new Error('Invalid advisory ID');
   return advisoryBase+id;
 }
 export function knownProductNames(doc) {

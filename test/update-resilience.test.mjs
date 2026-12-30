@@ -1,11 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fetchCiscoListing, listingErrorMessage} from '../cisco-listing.mjs';
+import {fetchCiscoListing, listingCutoff, listingErrorMessage, readListingRow} from '../cisco-listing.mjs';
 import {sharedUpdateState} from '../summary.mjs';
 
 const report={coverageStart:'2026-12-01',revisionCoverageStart:'2026-12-01',revisionCoveredThrough:'2026-12-18T00:00:00Z'};
 const notice={identifier:'cisco-sa-test-abcd1234',title:'Cisco test',severity:'High',firstPublished:'2026-12-18T00:00:00Z',lastPublished:'2026-12-18T00:00:00Z',totalCount:1};
 const ok=()=>Response.json([notice]);
+test('historical IDs keep literal underscores but reject path separators',()=>{
+  const historical={...notice,identifier:'cisco-sa-iosxe_infodis-abcd1234'};
+  assert.ok(readListingRow(historical).url.endsWith('/'+historical.identifier));
+  for(const invalid of ['cisco-sa-test/slash','cisco-sa-test%2fescaped']){
+    assert.throws(()=>readListingRow({...notice,identifier:invalid}),error=>error.code==='validation');
+  }
+});
+
+test('older publication coverage does not force a full browser refresh',()=>{
+  const history={...report,coverageStart:'2025-12-19'};
+  const now=Date.parse('2026-12-19T00:00:00Z');
+  assert.deepEqual(listingCutoff(history,now),{cutoff:Date.parse('2026-12-11T00:00:00Z'),backfill:false});
+  assert.deepEqual(listingCutoff({...history,backfillPending:true},now),{cutoff:Date.parse('2025-12-19T00:00:00+08:00'),backfill:true});
+});
 test('listing retries timeout, temporary HTTP and validation failure then preserves the successful full result',async()=>{
   let attempts=0;
   const waits=[], errors=[];

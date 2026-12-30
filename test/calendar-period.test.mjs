@@ -12,6 +12,11 @@ test('calendar ranges include both Taipei dates and reject normalized or reverse
   for(const invalid of [{...range,start:'2026-11-31'},{...range,end:'2026-11-28'},{...range,end:'2026-1-2'}])assert.equal(summary.calendarPeriod(invalid),null);
 });
 
+test('the year lookback includes the anniversary across a leap day in Taipei',()=>{
+  assert.equal(summary.yearHistoryStart(Date.parse('2024-03-01T00:05:00+08:00')),'2023-03-01');
+  assert.equal(summary.yearHistoryStart(Date.parse('2025-03-01T00:05:00+08:00')),'2024-02-29');
+});
+
 test('custom range keeps its start, clamps the current day, and compares an equal elapsed period',()=>{
   const state={week:'2026-12-21',days:4,rolling:false,query:'',range};
   const result=summary.summarize(snapshot,state,now);

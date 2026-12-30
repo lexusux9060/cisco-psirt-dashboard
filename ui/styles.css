@@ -631,12 +631,14 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 .metric[data-impact=informational] strong { color:var(--muted); }
 .filters { display:flex; flex-wrap:wrap; gap:.45rem; background:transparent; border:0; padding:.15rem 0; align-items:center; }
 .filters .week { flex:1 1 12rem; max-width:18rem; min-width:0; }
+.range-field { flex:1 1 17rem; max-width:21rem; min-width:0; border:0; margin:0; padding:0; }
+.range-field legend { padding:0 .25rem .18rem; color:var(--muted); font-size:.78rem; font-weight:650; }
 .filters .liquid-tabs {
   --tab-gap: .25rem;
   --range-index: 0;
   position:relative; isolation:isolate;
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--tab-gap);
-  flex:1 1 17rem; max-width:21rem; min-width:0;
+  min-width:0;
   padding:var(--tab-gap); border:1px solid var(--line); border-radius:999px;
   background:var(--surface);
 }
@@ -715,7 +717,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 }
 @container dashboard (min-width:72em){
   .filters { display:grid; grid-template-columns:minmax(13rem,1.3fr) minmax(8.5rem,1fr) minmax(8rem,1fr) minmax(6.5rem,.8fr) minmax(7.5rem,.9fr) auto auto auto; align-items:end; }
-  .filters .week,.filters .liquid-tabs { max-width:none; }
+  .filters .week,.range-field { max-width:none; }
   #filter-toggle[aria-expanded=false] ~ #more-filters,#more-filters { display:contents; }
   #more-filters .control { min-width:0; }
   .filters .clear { margin-inline-start:0; }
@@ -730,7 +732,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
   #detail-filters #filter-toggle { min-height:2.75rem; padding-inline:.15rem .6rem; }
   #detail-filters #more-filters { margin-block:0 .5rem; }
   .filters .week { max-width:none; flex-basis:8rem; }
-  .filters .liquid-tabs { max-width:none; flex-basis:100%; }
+  .range-field { max-width:none; flex-basis:100%; }
   .scope { margin:.25rem 0 .5rem; }
   .period-line h2 { font-size:.88rem; }
   #archive-info { gap:.2rem .55rem; }
@@ -767,6 +769,7 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 #archive-info:has(#archive-changes[open]) { flex-basis:100%; }
 #archive-info #archive-changes[open] { max-width:100%; }
 .period-line { gap:.3rem .6rem; margin:0; }
+.period-label { color:var(--muted); font-size:.78rem; font-weight:650; white-space:nowrap; }
 #scope-flow #unique-cves { color:var(--muted); font-weight:400; font-size:.82rem; white-space:nowrap; }
 .pane-switch:has(#pane-context:empty) { min-height:0; }
 @media(max-width:900px){
@@ -811,8 +814,9 @@ footer div { display: flex; gap: 1rem; flex-wrap: wrap; }
 .period-dialog #period-help { margin:.15rem 0 .5rem; }
 .period-shortcuts { display:flex; flex-wrap:wrap; gap:.4rem; }
 .period-nav { margin:.55rem 0 .25rem; }
-.period-nav h3 { font-size:1rem; margin:0; font-variant-numeric:tabular-nums; }
 .period-nav .button { min-width:2.75rem; padding:0; }
+.period-jump { display:grid; gap:.1rem; justify-items:center; font-size:.78rem; font-weight:650; color:var(--muted); }
+.period-jump select { min-height:2.75rem; max-width:100%; font-variant-numeric:tabular-nums; }
 .period-calendar { width:100%; table-layout:fixed; border-collapse:separate; border-spacing:.125rem; text-align:center; }
 .period-calendar th { color:var(--muted); font-size:.8125rem; font-weight:600; }
 .period-calendar td { padding:0; vertical-align:middle; }
